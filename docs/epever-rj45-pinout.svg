@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560" font-family="Helvetica, Arial, sans-serif">
+  <rect width="900" height="560" fill="#ffffff"/>
+
+  <text x="450" y="40" text-anchor="middle" font-size="26" font-weight="bold" fill="#222">Epever COM port — RJ45 pinout (RS-485 Modbus RTU)</text>
+  <text x="450" y="66" text-anchor="middle" font-size="14" fill="#555">Tracer AN/BN, Triron, XTRA, LS-B · 115200 8N1, slave ID 1</text>
+
+  <!-- RJ45 plug, contacts facing viewer, clip at the back -->
+  <g transform="translate(60,100)">
+    <text x="160" y="0" text-anchor="middle" font-size="14" fill="#333">RJ45 plug — contacts facing you, clip at the back</text>
+    <!-- plug body -->
+    <rect x="20" y="20" width="280" height="200" rx="10" fill="#e8eef3" stroke="#555" stroke-width="2"/>
+    <!-- cable -->
+    <rect x="110" y="220" width="100" height="90" fill="#9aa5ad" stroke="#555" stroke-width="2"/>
+    <!-- contacts -->
+    <g stroke="#7a5a00" stroke-width="1">
+      <rect x="42"  y="30" width="20" height="70" fill="#d32f2f"/>
+      <rect x="74"  y="30" width="20" height="70" fill="#d32f2f"/>
+      <rect x="106" y="30" width="20" height="70" fill="#1976d2"/>
+      <rect x="138" y="30" width="20" height="70" fill="#1976d2"/>
+      <rect x="170" y="30" width="20" height="70" fill="#2e7d32"/>
+      <rect x="202" y="30" width="20" height="70" fill="#2e7d32"/>
+      <rect x="234" y="30" width="20" height="70" fill="#333333"/>
+      <rect x="266" y="30" width="20" height="70" fill="#333333"/>
+    </g>
+    <g font-size="16" font-weight="bold" fill="#222" text-anchor="middle">
+      <text x="52"  y="125">1</text><text x="84"  y="125">2</text>
+      <text x="116" y="125">3</text><text x="148" y="125">4</text>
+      <text x="180" y="125">5</text><text x="212" y="125">6</text>
+      <text x="244" y="125">7</text><text x="276" y="125">8</text>
+    </g>
+    <!-- group brackets -->
+    <g stroke="#444" stroke-width="2" fill="none">
+      <path d="M44 140 v8 h48 v-8"/><path d="M108 140 v8 h48 v-8"/>
+      <path d="M172 140 v8 h48 v-8"/><path d="M236 140 v8 h48 v-8"/>
+    </g>
+    <g font-size="13" font-weight="bold" text-anchor="middle">
+      <text x="68"  y="168" fill="#d32f2f">+5V</text>
+      <text x="132" y="168" fill="#1976d2">B (−)</text>
+      <text x="196" y="168" fill="#2e7d32">A (+)</text>
+      <text x="260" y="168" fill="#333">GND</text>
+    </g>
+  </g>
+
+  <!-- table -->
+  <g transform="translate(430,110)" font-size="15">
+    <rect x="0" y="0" width="420" height="36" fill="#37474f"/>
+    <g fill="#fff" font-weight="bold">
+      <text x="14" y="24">Pin</text><text x="80" y="24">Signal</text><text x="230" y="24">T568B wire colour</text>
+    </g>
+    <g>
+      <rect x="0" y="36"  width="420" height="34" fill="#fdecea"/>
+      <rect x="0" y="70"  width="420" height="34" fill="#fdecea"/>
+      <rect x="0" y="104" width="420" height="34" fill="#e3f0fb"/>
+      <rect x="0" y="138" width="420" height="34" fill="#e3f0fb"/>
+      <rect x="0" y="172" width="420" height="34" fill="#e8f5e9"/>
+      <rect x="0" y="206" width="420" height="34" fill="#e8f5e9"/>
+      <rect x="0" y="240" width="420" height="34" fill="#eeeeee"/>
+      <rect x="0" y="274" width="420" height="34" fill="#eeeeee"/>
+    </g>
+    <g fill="#222">
+      <text x="20" y="59">1</text><text x="80" y="59">+5 V</text><text x="230" y="59">orange / white</text>
+      <text x="20" y="93">2</text><text x="80" y="93">+5 V</text><text x="230" y="93">orange</text>
+      <text x="20" y="127">3</text><text x="80" y="127">RS-485 B (−)</text><text x="230" y="127">green / white</text>
+      <text x="20" y="161">4</text><text x="80" y="161">RS-485 B (−)</text><text x="230" y="161">blue</text>
+      <text x="20" y="195">5</text><text x="80" y="195">RS-485 A (+)</text><text x="230" y="195">blue / white</text>
+      <text x="20" y="229">6</text><text x="80" y="229">RS-485 A (+)</text><text x="230" y="229">green</text>
+      <text x="20" y="263">7</text><text x="80" y="263">GND</text><text x="230" y="263">brown / white</text>
+      <text x="20" y="297">8</text><text x="80" y="297">GND</text><text x="230" y="297">brown</text>
+    </g>
+    <rect x="0" y="0" width="420" height="308" fill="none" stroke="#37474f" stroke-width="1.5"/>
+  </g>
+
+  <!-- notes -->
+  <g font-size="14" fill="#333">
+    <text x="60" y="465">⚠ +5 V (7.5 V on some models) has limited current — power the ESP32 from a separate buck converter.</text>
+    <text x="60" y="490">⚠ No response? Swap A and B first — vendor labelling is inconsistent.</text>
+    <text x="60" y="515">⚠ Use a 3.3 V RS-485 transceiver (MAX3485 / SP3485). Only one Modbus master on the bus.</text>
+  </g>
+</svg>
