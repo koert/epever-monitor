@@ -4,7 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-The repository is empty; no firmware, build system or tooling exists yet. Update this file with build/flash/test commands and architecture once code is added.
+PlatformIO project (Arduino framework) for the Waveshare ESP32-S3-Zero. `src/main.cpp` is currently a Modbus smoke test: it polls PV and battery voltage (input registers `0x3100`/`0x3104`) every 2 s, prints them over USB serial and shows status on the RGB LED (blue = booted, green = Epever answered, red = Modbus error). No WiFi/web server yet. Update this file with architecture as the firmware grows.
+
+```bash
+pio run                          # build
+pio run -t upload                # flash over native USB (from Windows, or WSL with usbipd)
+pio device monitor               # USB serial monitor, 115200
+pio run -t upload -t monitor     # flash and monitor
+```
+
+- `platformio.ini` uses the `esp32-s3-devkitc-1` board profile with overrides (4 MB flash, quad PSRAM `qio_qspi`, USB CDC on boot); platform pinned to `espressif32@8.0.0` (Arduino core 3.3.x).
+- `PIN_RGB_LED` is already defined as a macro by the board variant (GPIO48 on the DevKitC) — don't reuse that name; the S3-Zero LED is GPIO21 (`STATUS_LED_PIN`).
+- If upload fails because the port keeps re-enumerating, hold BOOT while resetting to enter download mode.
 
 ## Goal
 
@@ -12,7 +23,7 @@ ESP32 firmware that monitors and controls an Epever solar charge controller inst
 
 - No router is assumed in the van: the ESP32 must run as a WiFi **Access Point** (dashboard at `http://192.168.4.1`); joining a phone hotspot/campsite WiFi (STA) is optional, alongside AP.
 - The device runs 24/7 from the house battery, so idle power consumption matters.
-- Direction under consideration: custom PlatformIO/Arduino firmware (ModbusMaster + ESPAsyncWebServer + WebSocket live updates, phone-first single-page dashboard), with ESPHome as the quick alternative. Not yet decided; Epever model not yet specified.
+- Approach: custom PlatformIO/Arduino firmware (ModbusMaster + ESPAsyncWebServer + WebSocket live updates, phone-first single-page dashboard). Epever model not yet specified.
 - Board: **Waveshare ESP32-S3-Zero** (ESP32-S3FH4R2, 4 MB flash, 2 MB PSRAM). Native USB only (no USB-UART chip): every chip reset drops and re-enumerates the USB port, so a boot loop shows up as repeated Windows connect sounds — hold BOOT while resetting to enter download mode. WSL needs `usbipd` to see the port.
 
 ## Hardware interface
