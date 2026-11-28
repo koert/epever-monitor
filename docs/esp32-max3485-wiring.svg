@@ -6,8 +6,8 @@
   </defs>
   <rect width="1100" height="720" fill="#ffffff"/>
 
-  <text x="550" y="40" text-anchor="middle" font-size="26" font-weight="bold" fill="#222">ESP32 ↔ MAX3485 ↔ Epever COM port — wiring</text>
-  <text x="550" y="66" text-anchor="middle" font-size="14" fill="#555">UART2 · Modbus RTU 115200 8N1 · DE/RE driven by one GPIO</text>
+  <text x="550" y="40" text-anchor="middle" font-size="26" font-weight="bold" fill="#222">ESP32-S3-Zero ↔ MAX3485 ↔ Epever COM port — wiring</text>
+  <text x="550" y="66" text-anchor="middle" font-size="14" fill="#555">UART1 (any GPIO via GPIO matrix) · Modbus RTU 115200 8N1 · DE/RE driven by one GPIO</text>
 
   <!-- ============ WIRES (drawn first, under boxes) ============ -->
   <g fill="none" stroke-width="3">
@@ -45,6 +45,14 @@
     <circle cx="720" cy="600" r="5"/><circle cx="600" cy="140" r="5" fill="#d32f2f"/>
   </g>
 
+  <!-- DE/RE pull-down -->
+  <g stroke="#222" stroke-width="2.5" fill="none">
+    <path d="M330 275 V287 M330 313 V322 M318 322 H342 M322 328 H338 M326 334 H334"/>
+  </g>
+  <rect x="324" y="287" width="12" height="26" fill="#fff" stroke="#222" stroke-width="2"/>
+  <circle cx="330" cy="275" r="5" fill="#7b1fa2"/>
+  <text x="342" y="305" font-size="12" fill="#333">10 kΩ</text>
+
   <!-- decoupling cap on VCC -->
   <g stroke="#222" stroke-width="2.5" fill="none">
     <path d="M600 140 V122 M586 122 H614 M586 114 H614 M600 114 V98 M588 98 H612 M592 92 H608 M596 86 H604"/>
@@ -74,13 +82,13 @@
 
   <!-- ============ ESP32 ============ -->
   <rect x="60" y="100" width="200" height="420" rx="8" fill="#eceff1" stroke="#37474f" stroke-width="2"/>
-  <text x="160" y="90" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">ESP32</text>
+  <text x="160" y="90" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">Waveshare ESP32-S3-Zero</text>
   <g font-size="14" fill="#222" text-anchor="end">
     <text x="250" y="145">3V3</text>
-    <text x="250" y="205">GPIO16 (RX2)</text>
-    <text x="250" y="280">GPIO4</text>
-    <text x="250" y="355">GPIO17 (TX2)</text>
-    <text x="250" y="450">5V / VIN</text>
+    <text x="250" y="205">GPIO6 (RX)</text>
+    <text x="250" y="280">GPIO7</text>
+    <text x="250" y="355">GPIO5 (TX)</text>
+    <text x="250" y="450">5V</text>
     <text x="250" y="495">GND</text>
   </g>
 
@@ -122,8 +130,8 @@
 
   <!-- notes -->
   <g font-size="14" fill="#333">
-    <text x="60" y="655">• GPIO4 HIGH = transmit, LOW = receive (e.g. ModbusMaster preTransmission / postTransmission callbacks).</text>
+    <text x="60" y="655">• GPIO7 HIGH = transmit, LOW = receive (ModbusMaster pre/postTransmission). 10 kΩ pull-down keeps the bus idle during boot.</text>
     <text x="60" y="678">• Epever +5 V (pins 1, 2) left unconnected: limited current, WiFi peaks can brown out the ESP32. GND must be common.</text>
-    <text x="60" y="701">• No response? Swap A and B. On ESP32-WROVER boards GPIO16/17 are used by PSRAM — pick other UART2 pins there.</text>
+    <text x="60" y="701">• No response? Swap A and B. Avoid GPIO43/44 (UART0 boot log), GPIO14–16 (pads only), GPIO21 (RGB LED), GPIO0/3/45/46.</text>
   </g>
 </svg>

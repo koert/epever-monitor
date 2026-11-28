@@ -12,7 +12,8 @@ ESP32 firmware that monitors and controls an Epever solar charge controller inst
 
 - No router is assumed in the van: the ESP32 must run as a WiFi **Access Point** (dashboard at `http://192.168.4.1`); joining a phone hotspot/campsite WiFi (STA) is optional, alongside AP.
 - The device runs 24/7 from the house battery, so idle power consumption matters.
-- Direction under consideration: custom PlatformIO/Arduino firmware (ModbusMaster + ESPAsyncWebServer + WebSocket live updates, phone-first single-page dashboard), with ESPHome as the quick alternative. Not yet decided; Epever model and ESP32 board not yet specified.
+- Direction under consideration: custom PlatformIO/Arduino firmware (ModbusMaster + ESPAsyncWebServer + WebSocket live updates, phone-first single-page dashboard), with ESPHome as the quick alternative. Not yet decided; Epever model not yet specified.
+- Board: **Waveshare ESP32-S3-Zero** (ESP32-S3FH4R2, 4 MB flash, 2 MB PSRAM). Native USB only (no USB-UART chip): every chip reset drops and re-enumerates the USB port, so a boot loop shows up as repeated Windows connect sounds — hold BOOT while resetting to enter download mode. WSL needs `usbipd` to see the port.
 
 ## Hardware interface
 
@@ -31,21 +32,25 @@ RJ45 pinout (Tracer AN/BN, Triron, XTRA, LS-B):
 
 If the controller doesn't respond, swap A/B first — vendor labelling is inconsistent.
 
-ESP32 ↔ MAX3485 wiring (proposed; pins not final until the board is chosen):
+ESP32-S3-Zero ↔ MAX3485 wiring:
 
-![ESP32 to MAX3485 wiring](docs/esp32-max3485-wiring.svg)
+![ESP32-S3-Zero to MAX3485 wiring](docs/esp32-max3485-wiring.svg)
 
-| ESP32 | MAX3485 | Epever RJ45 |
+| ESP32-S3-Zero | MAX3485 | Epever RJ45 |
 |---|---|---|
-| GPIO16 (RX2) | 1 RO | |
-| GPIO4 (HIGH = TX, LOW = RX) | 2 /RE + 3 DE | |
-| GPIO17 (TX2) | 4 DI | |
+| GPIO6 (RX) | 1 RO | |
+| GPIO7 (HIGH = TX, LOW = RX; 10 kΩ pull-down to GND) | 2 /RE + 3 DE | |
+| GPIO5 (TX) | 4 DI | |
 | 3V3 | 8 VCC (100 nF to GND) | |
 | | 7 B | 3, 4 |
 | | 6 A | 5, 6 |
 | GND | 5 GND | 7, 8 |
 
-ESP32 is powered from a 12 V → 5 V buck converter on the house battery; Epever +5 V pins are not connected. 120 Ω termination between A/B only for long cables. On ESP32-WROVER, GPIO16/17 are taken by PSRAM. With an auto-direction module, drop the GPIO4 line.
+- UART1 routed through the GPIO matrix: `Serial1.begin(115200, SERIAL_8N1, 6 /*RX*/, 5 /*TX*/)`.
+- The DE/RE pull-down keeps the transceiver in receive mode while GPIO7 floats during boot/reset.
+- Power: 12 V → 5 V buck converter on the house battery into the S3-Zero `5V` pad (accepts 3.7–6 V, on-board 3.3 V LDO, 800 mA). Epever +5 V pins are not connected. 120 Ω termination between A/B only for long cables. With an auto-direction module, drop the GPIO7 line.
+- S3-Zero pins to avoid: GPIO43/44 (UART0, boot log), GPIO14–16 (solder pads only, not on the edge), GPIO21 (WS2812 RGB LED), GPIO0 (BOOT button), GPIO3/45/46 (strapping), GPIO33–37 (not broken out, PSRAM).
+- GPIO5/6/7 are broken out on the edge pins (confirmed on the physical board). Pinout reference: [Waveshare wiki](https://www.waveshare.com/wiki/ESP32-S3-Zero).
 
 ## Modbus protocol
 
