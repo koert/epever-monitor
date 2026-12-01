@@ -22,12 +22,14 @@ float u32(uint8_t lo) {
 
 void epeverBegin(int rxPin, int txPin, int de, uint32_t baud, uint8_t slaveId) {
   dePin = de;
-  pinMode(dePin, OUTPUT);
-  digitalWrite(dePin, LOW);  // receive mode
   Serial1.begin(baud, SERIAL_8N1, rxPin, txPin);
   node.begin(slaveId, Serial1);
-  node.preTransmission(preTransmission);
-  node.postTransmission(postTransmission);
+  if (dePin >= 0) {
+    pinMode(dePin, OUTPUT);
+    digitalWrite(dePin, LOW);  // receive mode
+    node.preTransmission(preTransmission);
+    node.postTransmission(postTransmission);
+  }
 }
 
 bool epeverPoll(EpeverData &d) {

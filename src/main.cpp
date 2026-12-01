@@ -9,10 +9,10 @@
 #warning "include/secrets.h not found, using default AP password from secrets.example.h"
 #endif
 
-// Wiring: see CLAUDE.md / docs/esp32-max3485-wiring.svg
-constexpr int PIN_RS485_TX = 5;      // -> MAX3485 DI
-constexpr int PIN_RS485_RX = 6;      // <- MAX3485 RO
-constexpr int PIN_RS485_DE = 7;      // -> MAX3485 DE + /RE (HIGH = transmit)
+// Wiring: see CLAUDE.md / docs/esp32-rs485-wiring.svg
+constexpr int PIN_RS485_TX = 5;      // -> module RXD
+constexpr int PIN_RS485_RX = 6;      // <- module TXD
+constexpr int PIN_RS485_DE = -1;     // auto-direction module; set to 7 for a MAX3485 with DE/RE
 constexpr int STATUS_LED_PIN = 21;   // on-board WS2812
 
 constexpr uint32_t EPEVER_BAUD = 115200;

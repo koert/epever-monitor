@@ -37,7 +37,7 @@ ESP32 firmware that monitors and controls an Epever solar charge controller inst
 
 ## Hardware interface
 
-The Epever RJ45 "COM" port is **RS-485 Modbus RTU**, not UART — an RS-485 transceiver (3.3 V MAX3485/SP3485, or an auto-direction module) sits between the ESP32 UART and the controller.
+The Epever RJ45 "COM" port is **RS-485 Modbus RTU**, not UART — an RS-485 transceiver (3.3 V MAX3485/SP3485, or an auto-direction module) sits between the ESP32 UART and the controller. This build uses an auto-direction TTL-RS485 module (see wiring below).
 
 RJ45 pinout (Tracer AN/BN, Triron, XTRA, LS-B):
 
@@ -52,23 +52,24 @@ RJ45 pinout (Tracer AN/BN, Triron, XTRA, LS-B):
 
 If the controller doesn't respond, swap A/B first — vendor labelling is inconsistent.
 
-ESP32-S3-Zero ↔ MAX3485 wiring:
+ESP32-S3-Zero ↔ TTL-RS485 module wiring. The transceiver is an **auto-direction TTL-RS485 module** (TTL side: VCC, TXD, RXD, GND; RS-485 side: A+, B−) — no DE/RE pin:
 
-![ESP32-S3-Zero to MAX3485 wiring](docs/esp32-max3485-wiring.svg)
+![ESP32-S3-Zero to TTL-RS485 module wiring](docs/esp32-rs485-wiring.svg)
 
-| ESP32-S3-Zero | MAX3485 | Epever RJ45 |
+| ESP32-S3-Zero | TTL-RS485 module | Epever RJ45 |
 |---|---|---|
-| GPIO6 (RX) | 1 RO | |
-| GPIO7 (HIGH = TX, LOW = RX; 10 kΩ pull-down to GND) | 2 /RE + 3 DE | |
-| GPIO5 (TX) | 4 DI | |
-| 3V3 | 8 VCC (100 nF to GND) | |
-| | 7 B | 3, 4 |
-| | 6 A | 5, 6 |
-| GND | 5 GND | 7, 8 |
+| 3V3 | VCC | |
+| GPIO6 (RX) | TXD | |
+| GPIO5 (TX) | RXD | |
+| GND | GND | 7, 8 |
+| | B− | 3, 4 |
+| | A+ | 5, 6 |
 
 - UART1 routed through the GPIO matrix: `Serial1.begin(115200, SERIAL_8N1, 6 /*RX*/, 5 /*TX*/)`.
-- The DE/RE pull-down keeps the transceiver in receive mode while GPIO7 floats during boot/reset.
-- Power: 12 V → 5 V buck converter on the house battery into the S3-Zero `5V` pad (accepts 3.7–6 V, on-board 3.3 V LDO, 800 mA). Epever +5 V pins are not connected. 120 Ω termination between A/B only for long cables. With an auto-direction module, drop the GPIO7 line.
+- Module VCC from 3V3, not 5 V: the module's TXD then outputs 3.3 V levels (ESP32 GPIOs are not 5 V tolerant).
+- Module TXD/RXD are labelled from the module's side (module TXD → ESP32 RX). No response: swap TXD/RXD, then A/B.
+- `PIN_RS485_DE = -1` in `src/main.cpp` disables direction control. For a MAX3485-style transceiver with DE/RE, set it to 7 and add a 10 kΩ pull-down from DE/RE to GND (keeps the bus idle while the pin floats at boot).
+- Power: 12 V → 5 V buck converter on the house battery into the S3-Zero `5V` pad (accepts 3.7–6 V, on-board 3.3 V LDO, 800 mA). Epever +5 V pins are not connected. Many modules have a 120 Ω termination resistor on board; fine for short cables.
 - S3-Zero pins to avoid: GPIO43/44 (UART0, boot log), GPIO14–16 (solder pads only, not on the edge), GPIO21 (WS2812 RGB LED), GPIO0 (BOOT button), GPIO3/45/46 (strapping), GPIO33–37 (not broken out, PSRAM).
 - GPIO5/6/7 are broken out on the edge pins (confirmed on the physical board). Pinout reference: [Waveshare wiki](https://www.waveshare.com/wiki/ESP32-S3-Zero).
 

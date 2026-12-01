@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="720" viewBox="0 0 1100 720" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#e65100"/>
+    </marker>
+  </defs>
+  <rect width="1100" height="720" fill="#ffffff"/>
+
+  <text x="550" y="40" text-anchor="middle" font-size="26" font-weight="bold" fill="#222">ESP32-S3-Zero ↔ TTL-RS485 module ↔ Epever COM port — wiring</text>
+  <text x="550" y="66" text-anchor="middle" font-size="14" fill="#555">UART1 · Modbus RTU 115200 8N1 · automatic direction control (no DE/RE pin)</text>
+
+  <!-- ============ WIRES (drawn first, under boxes) ============ -->
+  <g fill="none" stroke-width="3">
+    <!-- 3V3 -> module VCC -->
+    <path d="M260 200 H480" stroke="#d32f2f"/>
+    <!-- RX: module TXD -> GPIO6 -->
+    <path d="M480 250 H262" stroke="#e65100" marker-end="url(#arr)"/>
+    <!-- TX: GPIO5 -> module RXD -->
+    <path d="M260 300 H478" stroke="#e65100" marker-end="url(#arr)"/>
+    <!-- B -->
+    <path d="M660 250 H870" stroke="#1976d2"/>
+    <!-- A -->
+    <path d="M660 300 H870" stroke="#2e7d32"/>
+    <!-- GND: module (TTL side) -->
+    <path d="M480 350 H450 V600" stroke="#222"/>
+    <!-- GND: RJ45 7/8 -->
+    <path d="M870 350 H800 V600" stroke="#222"/>
+    <!-- GND: ESP32 -->
+    <path d="M260 490 H280 V600" stroke="#222"/>
+    <!-- GND bus -->
+    <path d="M280 600 H800" stroke="#222"/>
+    <!-- GND: buck -> module GND line, battery minus -> bus -->
+    <path d="M420 455 H450 M390 560 V600" stroke="#222"/>
+    <!-- 5V: buck -> ESP32 -->
+    <path d="M300 445 H260" stroke="#d32f2f"/>
+    <!-- 12V: battery -> buck -->
+    <path d="M330 510 V470" stroke="#d32f2f"/>
+  </g>
+  <!-- junction dots -->
+  <g fill="#222">
+    <circle cx="450" cy="455" r="5"/><circle cx="450" cy="600" r="5"/><circle cx="390" cy="600" r="5"/>
+  </g>
+
+  <!-- wire labels -->
+  <g font-size="13" font-weight="bold">
+    <text x="330" y="192" fill="#d32f2f">3.3 V</text>
+    <text x="300" y="242" fill="#e65100">RX</text>
+    <text x="400" y="292" fill="#e65100">TX</text>
+    <text x="680" y="242" fill="#1976d2">B (−)</text>
+    <text x="680" y="292" fill="#2e7d32">A (+)</text>
+    <text x="264" y="437" fill="#d32f2f">5 V</text>
+    <text x="294" y="494" fill="#d32f2f">12 V</text>
+    <text x="560" y="620" fill="#222">GND (common)</text>
+  </g>
+
+  <!-- ============ ESP32 ============ -->
+  <rect x="60" y="100" width="200" height="420" rx="8" fill="#eceff1" stroke="#37474f" stroke-width="2"/>
+  <text x="160" y="90" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">Waveshare ESP32-S3-Zero</text>
+  <g font-size="14" fill="#222" text-anchor="end">
+    <text x="250" y="205">3V3</text>
+    <text x="250" y="255">GPIO6 (RX)</text>
+    <text x="250" y="305">GPIO5 (TX)</text>
+    <text x="250" y="450">5V</text>
+    <text x="250" y="495">GND</text>
+  </g>
+
+  <!-- ============ TTL-RS485 module ============ -->
+  <rect x="480" y="170" width="180" height="210" rx="6" fill="#00695c" stroke="#003d33" stroke-width="2"/>
+  <text x="570" y="148" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">TTL-RS485 module</text>
+  <text x="570" y="164" text-anchor="middle" font-size="12" fill="#555">(auto-direction)</text>
+  <g font-size="13" fill="#fff">
+    <text x="490" y="205">VCC</text>
+    <text x="490" y="255">TXD</text>
+    <text x="490" y="305">RXD</text>
+    <text x="490" y="355">GND</text>
+  </g>
+  <g font-size="13" fill="#fff" text-anchor="end">
+    <text x="650" y="255">B−</text>
+    <text x="650" y="305">A+</text>
+  </g>
+  <text x="570" y="372" text-anchor="middle" font-size="10" fill="#b2dfdb">TTL side · RS-485 side</text>
+
+  <!-- ============ RJ45 ============ -->
+  <rect x="870" y="170" width="170" height="210" rx="6" fill="#e8eef3" stroke="#555" stroke-width="2"/>
+  <text x="955" y="148" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">Epever COM</text>
+  <text x="955" y="164" text-anchor="middle" font-size="12" fill="#555">(RJ45)</text>
+  <g font-size="14" fill="#222">
+    <text x="882" y="205" fill="#999">1, 2  +5 V — n.c.</text>
+    <text x="882" y="255">3, 4  B (−)</text>
+    <text x="882" y="305">5, 6  A (+)</text>
+    <text x="882" y="355">7, 8  GND</text>
+  </g>
+
+  <!-- ============ Power ============ -->
+  <rect x="300" y="420" width="120" height="50" rx="6" fill="#fff3e0" stroke="#e65100" stroke-width="2"/>
+  <text x="360" y="442" text-anchor="middle" font-size="14" font-weight="bold" fill="#222">Buck converter</text>
+  <text x="360" y="460" text-anchor="middle" font-size="12" fill="#333">12 V → 5 V</text>
+  <rect x="300" y="510" width="120" height="50" rx="6" fill="#ffebee" stroke="#d32f2f" stroke-width="2"/>
+  <text x="360" y="532" text-anchor="middle" font-size="14" font-weight="bold" fill="#222">House battery</text>
+  <text x="360" y="550" text-anchor="middle" font-size="12" fill="#333">12 V (fused)</text>
+
+  <!-- notes -->
+  <g font-size="14" fill="#333">
+    <text x="60" y="655">• Power the module from 3V3, not 5 V: its TXD then drives 3.3 V levels — ESP32 GPIOs are not 5 V tolerant.</text>
+    <text x="60" y="678">• TXD/RXD are named from the module's side (module TXD → ESP32 RX). No response? Swap TXD/RXD, then swap A/B.</text>
+    <text x="60" y="701">• Epever +5 V (pins 1, 2) left unconnected. Many modules have a 120 Ω termination on board — fine for short cables.</text>
+  </g>
+</svg>

@@ -15,6 +15,8 @@ struct EpeverData {
   uint16_t chargingStatus = 0;     // register 0x3201
 };
 
+// dePin: GPIO driving the transceiver's DE + /RE (HIGH = transmit), or -1 for an
+// auto-direction module.
 void epeverBegin(int rxPin, int txPin, int dePin, uint32_t baud, uint8_t slaveId);
 
 // Polls all real-time registers. Returns true on success; `out` is updated

@@ -18,12 +18,17 @@ The on-board RGB LED shows the status: **blue** = booting, **green** = controlle
 ## Hardware
 
 - [Waveshare ESP32-S3-Zero](https://www.waveshare.com/wiki/ESP32-S3-Zero)
-- MAX3485 (3.3 V RS-485 transceiver) module or chip
+- TTL-RS485 module with automatic direction control (pins VCC, TXD, RXD, GND and A+, B−)
 - 12 V → 5 V buck converter to power the ESP32 from the house battery
 - RJ45 cable to the Epever COM port
-- 10 kΩ resistor (DE/RE pull-down), 100 nF capacitor
 
 Supported controllers: Epever models with an RJ45 RS-485 COM port, such as Tracer AN/BN, Triron, XTRA and LS-B.
+
+### ESP32-S3-Zero pinout
+
+![Waveshare ESP32-S3-Zero pinout](docs/ESP32-S3-Zero-Pinout.webp)
+
+*Pinout image: [Waveshare](https://www.waveshare.com/wiki/ESP32-S3-Zero).* This project uses 3V3, GND, 5V, GPIO5 and GPIO6 (left edge). GPIO21 drives the on-board RGB LED.
 
 ### Epever COM port
 
@@ -31,21 +36,22 @@ Supported controllers: Epever models with an RJ45 RS-485 COM port, such as Trace
 
 ### Wiring
 
-![ESP32-S3-Zero to MAX3485 wiring](docs/esp32-max3485-wiring.svg)
+![ESP32-S3-Zero to TTL-RS485 module wiring](docs/esp32-rs485-wiring.svg)
 
-| ESP32-S3-Zero | MAX3485 | Epever RJ45 |
+| ESP32-S3-Zero | TTL-RS485 module | Epever RJ45 |
 |---|---|---|
-| GPIO6 | RO | |
-| GPIO7 (+ 10 kΩ to GND) | /RE + DE | |
-| GPIO5 | DI | |
-| 3V3 | VCC (+ 100 nF to GND) | |
-| | B | pins 3, 4 |
-| | A | pins 5, 6 |
+| 3V3 | VCC | |
+| GPIO6 | TXD | |
+| GPIO5 | RXD | |
 | GND | GND | pins 7, 8 |
+| | B− | pins 3, 4 |
+| | A+ | pins 5, 6 |
 | 5V ← buck converter | | |
 
+- Power the module from the ESP32's 3V3 pin, not 5 V: the ESP32's pins can't take 5 V signals.
 - Don't power the ESP32 from the Epever's +5 V pins (1, 2): they supply too little current for WiFi.
-- If the LED stays red with everything connected, swap A and B first. Vendors label them inconsistently.
+- If the LED stays red with everything connected, swap TXD and RXD, then swap A and B. Vendors label them inconsistently.
+- Using a MAX3485 transceiver with a DE/RE pin instead? Connect DE/RE to GPIO7 with a 10 kΩ pull-down to GND, and set `PIN_RS485_DE = 7` in `src/main.cpp`.
 - Only one device can talk to the Epever at a time. Unplug the Epever USB cable or WiFi dongle.
 
 ## Building and flashing
