@@ -1,7 +1,8 @@
 #pragma once
 
 // Single-page phone dashboard, served from flash at "/".
-// Live data arrives over the WebSocket at /ws as JSON (see web.cpp toJson()).
+// Live data and settings arrive over the WebSocket at /ws as JSON
+// (see web.cpp statusJson() / settingsJson()).
 static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
 <html lang="en">
 <head>
@@ -9,18 +10,23 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Camper solar</title>
 <style>
-  :root { --bg:#f3f5f7; --card:#fff; --text:#1c2329; --muted:#6b7680; --ok:#2e7d32; --warn:#c62828; --accent:#f9a825; }
+  :root { --bg:#f3f5f7; --card:#fff; --text:#1c2329; --muted:#6b7680; --line:#e3e7eb; --ok:#2e7d32; --warn:#c62828; --accent:#1565c0; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#12161a; --card:#1d2329; --text:#e6eaee; --muted:#8a96a1; --ok:#66bb6a; --warn:#ef5350; }
+    :root { --bg:#12161a; --card:#1d2329; --text:#e6eaee; --muted:#8a96a1; --line:#2c343b; --ok:#66bb6a; --warn:#ef5350; --accent:#64b5f6; }
   }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 16px 8px; max-width:720px; margin:0 auto; }
   h1 { font-size:1.15rem; margin:0; }
   #conn { font-size:.8rem; color:var(--muted); }
   #conn::before { content:"●"; margin-right:5px; color:var(--warn); }
   #conn.ok::before { color:var(--ok); }
-  main { display:grid; gap:12px; padding:0 12px 20px; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); max-width:720px; margin:0 auto; }
+  nav { display:flex; gap:4px; max-width:720px; margin:0 auto 12px; padding:0 12px; }
+  nav button { flex:1; font:inherit; font-weight:600; padding:10px; border:0; border-radius:10px; background:transparent; color:var(--muted); cursor:pointer; }
+  nav button.active { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .tab { display:none; gap:12px; padding:0 12px 20px; max-width:720px; margin:0 auto; }
+  .tab.active { display:grid; }
+  #live { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
   .card { background:var(--card); border-radius:14px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
   .wide { grid-column:1/-1; }
   .label { font-size:.8rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
@@ -31,14 +37,27 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
   .bar { height:10px; border-radius:5px; background:rgba(127,127,127,.2); margin-top:10px; overflow:hidden; }
   .bar > div { height:100%; width:0; background:var(--ok); transition:width .4s; }
   .row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-  #alert { display:none; background:var(--warn); color:#fff; }
+  .alert { display:none; background:var(--warn); color:#fff; }
   .stale .big, .stale .mid { opacity:.4; }
+  table { width:100%; border-collapse:collapse; margin-top:6px; }
+  td { padding:7px 0; border-top:1px solid var(--line); font-size:.95rem; }
+  td:last-child { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  tr:first-child td { border-top:0; }
+  .toolbar { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .toolbar button { font:inherit; font-weight:600; padding:8px 14px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--accent); cursor:pointer; }
+  .note { font-size:.8rem; color:var(--muted); }
+  #setGroups { display:grid; gap:12px; }
 </style>
 </head>
 <body>
 <header><h1>Camper solar</h1><span id="conn">connecting…</span></header>
-<main id="main">
-  <div class="card wide" id="alert"></div>
+<nav>
+  <button class="active" data-tab="live">Monitoring</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+
+<main id="live" class="tab active">
+  <div class="card wide alert" id="alert"></div>
 
   <div class="card wide">
     <div class="row"><span class="label">Battery</span><span class="label" id="charging">–</span></div>
@@ -73,11 +92,30 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
     <div class="sub">Controller <span id="devT">–</span> °C</div>
   </div>
 </main>
+
+<main id="settings" class="tab">
+  <div class="toolbar">
+    <span class="note" id="setAge">Not read yet</span>
+    <button id="refresh">Refresh</button>
+  </div>
+  <div class="card alert" id="setAlert"></div>
+  <div id="setGroups"></div>
+  <div class="note">Read-only: values as stored in the charge controller.</div>
+</main>
+
 <script>
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 1) => (typeof v === "number" ? v.toFixed(d) : "–");
+let ws;
 
-function render(s) {
+// ---- tabs ----
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === b.dataset.tab));
+});
+
+// ---- live ----
+function renderStatus(s) {
   const alert = $("alert");
   if (!s.valid) {
     alert.style.display = "block";
@@ -87,7 +125,7 @@ function render(s) {
   } else {
     alert.style.display = "none";
   }
-  $("main").classList.toggle("stale", !s.valid);
+  $("live").classList.toggle("stale", !s.valid);
   if (!s.battery) return;
 
   $("batV").textContent = fmt(s.battery.v, 2);
@@ -107,10 +145,100 @@ function render(s) {
   $("devT").textContent = fmt(s.deviceTemp);
 }
 
+// ---- settings ----
+const pick = (map, v) => (v === null || v === undefined) ? "Not supported" : (map[v] ?? `Unknown (${v})`);
+const BATTERY_TYPES = { 0: "User defined", 1: "Sealed (AGM)", 2: "Gel", 3: "Flooded" };
+const RATED_VOLTAGE = { 0: "Auto", 1: "12 V", 2: "24 V" };
+const LOAD_MODES = { 0: "Manual", 1: "Light on/off", 2: "Light on + timer", 3: "Time control" };
+const MGMT_MODES = { 0: "Voltage compensation", 1: "SOC" };
+const volt = v => fmt(v, 2) + " V";
+const minutes = v => (v === null || v === undefined) ? "Not supported" : v + " min";
+
+const GROUPS = [
+  ["Battery", [
+    ["Battery type", s => pick(BATTERY_TYPES, s.batteryType)],
+    ["Capacity", s => s.capacityAh + " Ah"],
+    ["System voltage", s => pick(RATED_VOLTAGE, s.ratedVoltageCode)],
+    ["Temperature compensation", s => fmt(s.tempCompensation, 2) + " mV/°C/2V"],
+    ["Battery management", s => pick(MGMT_MODES, s.batteryManagementMode)],
+  ]],
+  ["Charging", [
+    ["Over-voltage disconnect", s => volt(s.overVoltageDisconnect)],
+    ["Charging limit", s => volt(s.chargingLimit)],
+    ["Over-voltage reconnect", s => volt(s.overVoltageReconnect)],
+    ["Equalize", s => volt(s.equalizeVoltage)],
+    ["Boost", s => volt(s.boostVoltage)],
+    ["Float", s => volt(s.floatVoltage)],
+    ["Boost reconnect", s => volt(s.boostReconnect)],
+    ["Equalize duration", s => minutes(s.equalizeDurationMin)],
+    ["Boost duration", s => minutes(s.boostDurationMin)],
+  ]],
+  ["Discharging", [
+    ["Low-voltage reconnect", s => volt(s.lowVoltageReconnect)],
+    ["Under-voltage warning reconnect", s => volt(s.underVoltageWarningReconnect)],
+    ["Under-voltage warning", s => volt(s.underVoltageWarning)],
+    ["Low-voltage disconnect", s => volt(s.lowVoltageDisconnect)],
+    ["Discharging limit", s => volt(s.dischargingLimit)],
+  ]],
+  ["Load", [
+    ["Load control mode", s => pick(LOAD_MODES, s.loadControlMode)],
+  ]],
+];
+
+let settingsReadAt = 0;
+function renderSettings(s) {
+  const alert = $("setAlert");
+  $("refresh").disabled = false;
+  $("refresh").textContent = "Refresh";
+  if (!s.valid) {
+    alert.style.display = s.error ? "block" : "none";
+    alert.textContent = `Could not read settings (Modbus error 0x${(s.error || 0).toString(16).toUpperCase()})`;
+    if (!s.error) $("setAge").textContent = "Not read yet";
+    return;
+  }
+  alert.style.display = "none";
+  settingsReadAt = Date.now() - (s.ageMs > 0 ? s.ageMs : 0);
+  updateAge();
+
+  const root = $("setGroups");
+  root.replaceChildren();
+  for (const [title, rows] of GROUPS) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `<div class="label">${title}</div><table></table>`;
+    const table = card.querySelector("table");
+    for (const [name, value] of rows) {
+      const tr = table.insertRow();
+      tr.insertCell().textContent = name;
+      tr.insertCell().textContent = value(s);
+    }
+    root.appendChild(card);
+  }
+}
+
+function updateAge() {
+  if (!settingsReadAt) return;
+  const sec = Math.round((Date.now() - settingsReadAt) / 1000);
+  $("setAge").textContent = sec < 60 ? "Read just now" : `Read ${Math.round(sec / 60)} min ago`;
+}
+setInterval(updateAge, 15000);
+
+$("refresh").onclick = () => {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send("refreshSettings");
+  $("refresh").disabled = true;
+  $("refresh").textContent = "Reading…";
+};
+
+// ---- connection ----
 function connect() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = () => { $("conn").textContent = "live"; $("conn").classList.add("ok"); };
-  ws.onmessage = e => render(JSON.parse(e.data));
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "settings") renderSettings(msg);
+    else renderStatus(msg);
+  };
   ws.onclose = () => {
     $("conn").textContent = "reconnecting…"; $("conn").classList.remove("ok");
     setTimeout(connect, 2000);

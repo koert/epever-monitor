@@ -8,5 +8,12 @@ void webBegin(const char *ssid, const char *password);
 // it for /api/status. Call from loop() after each poll.
 void webPublish(const EpeverData &data);
 
+// Same for the control parameters (/api/settings).
+void webPublishSettings(const EpeverSettings &settings);
+
+// True once after a page asked for the settings to be re-read. Modbus runs
+// only in loop(), so the web handlers just raise this flag.
+bool webTakeSettingsRequest();
+
 // Housekeeping (drops stale WebSocket clients). Call regularly from loop().
 void webLoop();

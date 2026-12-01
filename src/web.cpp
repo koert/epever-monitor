@@ -3,16 +3,24 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
+#include <atomic>
 #include "dashboard.h"
 
+// WebSocket /ws messages are JSON with a "type" field:
+//   server -> page: {"type":"status",...}   after every poll
+//                   {"type":"settings",...} after every settings read
+//   page -> server: "refreshSettings"       asks loop() to re-read settings
 namespace {
 
 AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
-String lastJson = "{\"valid\":false}";
+String lastStatusJson = "{\"type\":\"status\",\"valid\":false}";
+String lastSettingsJson = "{\"type\":\"settings\",\"valid\":false}";
+std::atomic<bool> settingsRequested{false};
 
-String toJson(const EpeverData &d) {
+String statusJson(const EpeverData &d) {
   JsonDocument doc;
+  doc["type"] = "status";
   doc["valid"] = d.valid;
   doc["error"] = d.lastError;
   doc["ageMs"] = d.updatedMs ? millis() - d.updatedMs : -1;
@@ -43,9 +51,59 @@ String toJson(const EpeverData &d) {
   return out;
 }
 
+// Optional registers: emit null when unsupported (-1).
+void putOptional(JsonDocument &doc, const char *key, int32_t v) {
+  if (v < 0) doc[key] = nullptr;
+  else doc[key] = v;
+}
+
+String settingsJson(const EpeverSettings &s) {
+  JsonDocument doc;
+  doc["type"] = "settings";
+  doc["valid"] = s.valid;
+  doc["error"] = s.lastError;
+  doc["ageMs"] = s.readMs ? millis() - s.readMs : -1;
+  if (s.valid) {
+    doc["batteryType"] = s.batteryType;
+    doc["capacityAh"] = s.batteryCapacityAh;
+    doc["tempCompensation"] = s.tempCompensation;
+    doc["overVoltageDisconnect"] = s.overVoltageDisconnect;
+    doc["chargingLimit"] = s.chargingLimit;
+    doc["overVoltageReconnect"] = s.overVoltageReconnect;
+    doc["equalizeVoltage"] = s.equalizeVoltage;
+    doc["boostVoltage"] = s.boostVoltage;
+    doc["floatVoltage"] = s.floatVoltage;
+    doc["boostReconnect"] = s.boostReconnect;
+    doc["lowVoltageReconnect"] = s.lowVoltageReconnect;
+    doc["underVoltageWarningReconnect"] = s.underVoltageWarningReconnect;
+    doc["underVoltageWarning"] = s.underVoltageWarning;
+    doc["lowVoltageDisconnect"] = s.lowVoltageDisconnect;
+    doc["dischargingLimit"] = s.dischargingLimit;
+    putOptional(doc, "loadControlMode", s.loadControlMode);
+    putOptional(doc, "ratedVoltageCode", s.ratedVoltageCode);
+    putOptional(doc, "equalizeDurationMin", s.equalizeDurationMin);
+    putOptional(doc, "boostDurationMin", s.boostDurationMin);
+    putOptional(doc, "batteryManagementMode", s.batteryManagementMode);
+  }
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
 void onWsEvent(AsyncWebSocket *, AsyncWebSocketClient *client, AwsEventType type,
-               void *, uint8_t *, size_t) {
-  if (type == WS_EVT_CONNECT) client->text(lastJson);  // show data immediately
+               void *arg, uint8_t *payload, size_t len) {
+  if (type == WS_EVT_CONNECT) {
+    // show data immediately
+    client->text(lastStatusJson);
+    client->text(lastSettingsJson);
+  } else if (type == WS_EVT_DATA) {
+    auto *info = static_cast<AwsFrameInfo *>(arg);
+    static const char kRefresh[] = "refreshSettings";
+    if (info->final && info->index == 0 && info->opcode == WS_TEXT &&
+        len == sizeof(kRefresh) - 1 && memcmp(payload, kRefresh, len) == 0) {
+      settingsRequested = true;
+    }
+  }
 }
 
 }  // namespace
@@ -65,7 +123,10 @@ void webBegin(const char *ssid, const char *password) {
     req->send(200, "text/html", DASHBOARD_HTML);
   });
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *req) {
-    req->send(200, "application/json", lastJson);
+    req->send(200, "application/json", lastStatusJson);
+  });
+  server.on("/api/settings", HTTP_GET, [](AsyncWebServerRequest *req) {
+    req->send(200, "application/json", lastSettingsJson);
   });
   server.onNotFound([](AsyncWebServerRequest *req) { req->redirect("/"); });
 
@@ -73,8 +134,17 @@ void webBegin(const char *ssid, const char *password) {
 }
 
 void webPublish(const EpeverData &data) {
-  lastJson = toJson(data);
-  ws.textAll(lastJson);
+  lastStatusJson = statusJson(data);
+  ws.textAll(lastStatusJson);
+}
+
+void webPublishSettings(const EpeverSettings &settings) {
+  lastSettingsJson = settingsJson(settings);
+  ws.textAll(lastSettingsJson);
+}
+
+bool webTakeSettingsRequest() {
+  return settingsRequested.exchange(false);
 }
 
 void webLoop() {

@@ -15,6 +15,31 @@ struct EpeverData {
   uint16_t chargingStatus = 0;     // register 0x3201
 };
 
+// Control parameters (holding registers, read-only here). Voltages in V.
+// Optional fields are -1 when the controller doesn't support the register.
+struct EpeverSettings {
+  bool valid = false;         // core block 0x9000..0x900E was read
+  uint32_t readMs = 0;        // millis() of last successful read
+  uint8_t lastError = 0;
+
+  uint16_t batteryType = 0;        // 0x9000
+  uint16_t batteryCapacityAh = 0;  // 0x9001
+  float tempCompensation = 0;      // 0x9002, mV/°C/2V
+  float overVoltageDisconnect = 0, chargingLimit = 0, overVoltageReconnect = 0;
+  float equalizeVoltage = 0, boostVoltage = 0, floatVoltage = 0, boostReconnect = 0;
+  float lowVoltageReconnect = 0, underVoltageWarningReconnect = 0, underVoltageWarning = 0;
+  float lowVoltageDisconnect = 0, dischargingLimit = 0;
+
+  int32_t loadControlMode = -1;     // 0x903D
+  int32_t ratedVoltageCode = -1;    // 0x9067
+  int32_t equalizeDurationMin = -1; // 0x906B
+  int32_t boostDurationMin = -1;    // 0x906C
+  int32_t batteryManagementMode = -1;  // 0x9070
+};
+
+// Reads the control parameters. Returns false if the core block failed.
+bool epeverReadSettings(EpeverSettings &out);
+
 // dePin: GPIO driving the transceiver's DE + /RE (HIGH = transmit), or -1 for an
 // auto-direction module.
 void epeverBegin(int rxPin, int txPin, int dePin, uint32_t baud, uint8_t slaveId);

@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-PlatformIO project (Arduino framework) for the Waveshare ESP32-S3-Zero. Monitoring only so far (no load control or settings yet); not yet tested against a real controller.
+PlatformIO project (Arduino framework) for the Waveshare ESP32-S3-Zero. Live monitoring plus a read-only Settings tab showing the controller's control parameters; no load control or writing of settings yet.
 
 - `src/main.cpp` — pin config, 2 s poll loop, RGB LED status (blue = booted, green = Epever answered, red = Modbus error), serial log.
-- `src/epever.{h,cpp}` — Modbus RTU over RS-485: reads input registers `0x3100–0x3107` (PV, battery, charge), `0x310C–0x3111` (load, temperatures), `0x311A` (SOC), `0x3200–0x3201` (battery/charging status) into `EpeverData`. Registers are read in separate blocks because some controllers reject reads spanning unused addresses.
-- `src/web.{h,cpp}` — WiFi AP (TX power reduced to 8.5 dBm), ESPAsyncWebServer: `/` dashboard, `/api/status` JSON, `/ws` WebSocket pushing the same JSON after every poll; unknown URLs redirect to `/`.
-- `src/dashboard.h` — the phone dashboard as a raw-string HTML page in flash (no filesystem upload needed).
+- `src/epever.{h,cpp}` — Modbus RTU over RS-485: reads input registers `0x3100–0x3107` (PV, battery, charge), `0x310C–0x3111` (load, temperatures), `0x311A` (SOC), `0x3200–0x3201` (battery/charging status) into `EpeverData`. Registers are read in separate blocks because some controllers reject reads spanning unused addresses. `epeverReadSettings()` reads holding registers `0x9000–0x900E` (battery type, capacity, temperature compensation, voltage thresholds) as one block, plus optional `0x903D` (load mode), `0x9067` (rated voltage), `0x906B/0x906C` (equalize/boost minutes), `0x9070` (battery management mode) one at a time — unsupported ones become -1 / JSON `null`.
+- `src/web.{h,cpp}` — WiFi AP (TX power reduced to 8.5 dBm), ESPAsyncWebServer: `/` dashboard, `/api/status` and `/api/settings` JSON, `/ws` WebSocket. WS messages carry `"type":"status"` (every poll) or `"type":"settings"`; the page sends the text `refreshSettings` to request a re-read. Web handlers never call Modbus: they set a flag that `loop()` picks up (`webTakeSettingsRequest()`). Settings are read once the controller first answers (retry every 30 s until it works) and on refresh.
+- `src/dashboard.h` — the phone dashboard (tabs: Monitoring, Settings) as a raw-string HTML page in flash (no filesystem upload needed). Value-to-text maps for battery type, load mode etc. live in its JavaScript.
 - `include/secrets.h` (git-ignored) holds `AP_SSID` / `AP_PASSWORD`; copy from `include/secrets.example.h`. Without it the build falls back to the example defaults with a `#warning`.
-- Flash usage is ~88 % of the 1.25 MB app slot of `default.csv` (which keeps two slots for OTA). If it runs out: switch partitions (e.g. `huge_app.csv` drops OTA) rather than trimming features blindly.
+- Flash usage is ~89 % of the 1.25 MB app slot of `default.csv` (which keeps two slots for OTA). If it runs out: switch partitions (e.g. `huge_app.csv` drops OTA) rather than trimming features blindly.
 
 ```bash
 pio run                          # build
@@ -24,7 +24,7 @@ pio run -t upload -t monitor     # flash and monitor
 - `PIN_RGB_LED` is already defined as a macro by the board variant (GPIO48 on the DevKitC) — don't reuse that name; the S3-Zero LED is GPIO21 (`STATUS_LED_PIN`).
 - If upload fails because the port keeps re-enumerating, hold BOOT while resetting to enter download mode.
 - After flashing from WSL (usbipd), the RTS hard reset often lands the chip in download mode (`boot:0x23 DOWNLOAD` in the ROM log, LED stays dark) — press the RESET button to start the firmware. Serial tools that toggle DTR/RTS do the same, hence `monitor_dtr = 0` / `monitor_rts = 0` in `platformio.ini`.
-- Verified on hardware (2026-11-28): firmware boots, AP + dashboard work; Modbus not yet tested with a controller connected.
+- Verified on hardware: firmware boots, AP + dashboard work (2026-11-28); live Modbus monitoring works with the controller connected via the auto-direction module (2026-12-01). Settings tab not yet tested on hardware.
 
 ## Goal
 

@@ -18,8 +18,10 @@ constexpr int STATUS_LED_PIN = 21;   // on-board WS2812
 constexpr uint32_t EPEVER_BAUD = 115200;
 constexpr uint8_t EPEVER_SLAVE_ID = 1;
 constexpr uint32_t POLL_INTERVAL_MS = 2000;
+constexpr uint32_t SETTINGS_RETRY_MS = 30000;  // until the first settings read succeeds
 
 EpeverData data;
+EpeverSettings settings;
 
 static void setLed(uint8_t r, uint8_t g, uint8_t b) {
   rgbLedWrite(STATUS_LED_PIN, r, g, b);
@@ -48,6 +50,23 @@ void loop() {
     }
     webPublish(data);
   }
+
+  // Control parameters rarely change: read them once the controller answers,
+  // and again whenever the Settings tab asks for a refresh.
+  static uint32_t lastSettingsTry = 0;
+  bool readSettings = webTakeSettingsRequest();
+  if (!settings.valid && data.valid &&
+      (lastSettingsTry == 0 || millis() - lastSettingsTry >= SETTINGS_RETRY_MS)) {
+    readSettings = true;
+  }
+  if (readSettings) {
+    lastSettingsTry = millis();
+    if (!epeverReadSettings(settings)) {
+      Serial.printf("Settings read error 0x%02X\n", settings.lastError);
+    }
+    webPublishSettings(settings);
+  }
+
   webLoop();
   delay(10);
 }

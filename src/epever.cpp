@@ -76,6 +76,54 @@ fail:
   return false;
 }
 
+namespace {
+
+// Reads one optional holding register; returns -1 if the controller rejects it.
+int32_t readOptional(uint16_t reg) {
+  if (node.readHoldingRegisters(reg, 1) != node.ku8MBSuccess) return -1;
+  return node.getResponseBuffer(0);
+}
+
+}  // namespace
+
+bool epeverReadSettings(EpeverSettings &s) {
+  // 0x9000..0x900E: battery type, capacity, temperature compensation, voltage thresholds
+  uint8_t r = node.readHoldingRegisters(0x9000, 15);
+  if (r != node.ku8MBSuccess) {
+    s.valid = false;
+    s.lastError = r;
+    return false;
+  }
+  s.batteryType = node.getResponseBuffer(0);
+  s.batteryCapacityAh = node.getResponseBuffer(1);
+  s.tempCompensation = u16(2);
+  s.overVoltageDisconnect = u16(3);
+  s.chargingLimit = u16(4);
+  s.overVoltageReconnect = u16(5);
+  s.equalizeVoltage = u16(6);
+  s.boostVoltage = u16(7);
+  s.floatVoltage = u16(8);
+  s.boostReconnect = u16(9);
+  s.lowVoltageReconnect = u16(10);
+  s.underVoltageWarningReconnect = u16(11);
+  s.underVoltageWarning = u16(12);
+  s.lowVoltageDisconnect = u16(13);
+  s.dischargingLimit = u16(14);
+
+  // Registers not every model has: read one by one so a rejection only
+  // blanks that field.
+  s.loadControlMode = readOptional(0x903D);
+  s.ratedVoltageCode = readOptional(0x9067);
+  s.equalizeDurationMin = readOptional(0x906B);
+  s.boostDurationMin = readOptional(0x906C);
+  s.batteryManagementMode = readOptional(0x9070);
+
+  s.valid = true;
+  s.lastError = 0;
+  s.readMs = millis();
+  return true;
+}
+
 const char *epeverChargingState(uint16_t s) {
   switch ((s >> 2) & 0x3) {
     case 0: return "Not charging";
