@@ -10,6 +10,7 @@ ESP32 firmware that reads an Epever solar charge controller over RS-485 Modbus a
 - Solar panel power, voltage and current
 - Load power, voltage and current
 - Battery and controller temperature
+- A graph of the charging power over the last 24 hours (5-minute averages; starts empty after a restart)
 
 Values update every 2 seconds over a WebSocket. The same data is available as JSON at `/api/status`.
 
@@ -106,6 +107,7 @@ Your phone may warn that the network has no internet. Choose to stay connected.
 | `src/main.cpp` | Pin settings and the poll loop |
 | `src/epever.cpp` | Modbus register reading, writing charge modes |
 | `src/charge_profiles.h` | Values for the Normal and Conservation charge modes |
+| `src/history.cpp` | Charging power history for the graph |
 | `src/web.cpp` | WiFi access point, web server, WebSocket |
 | `src/dashboard.h` | The dashboard page |
 | `include/secrets.example.h` | WiFi credentials template |

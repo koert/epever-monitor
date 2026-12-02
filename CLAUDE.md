@@ -11,9 +11,10 @@ PlatformIO project (Arduino framework) for the Waveshare ESP32-S3-Zero. Live mon
 - `src/web.{h,cpp}` — WiFi AP (TX power reduced to 8.5 dBm), ESPAsyncWebServer: `/` dashboard, `/api/status` and `/api/settings` JSON, `/ws` WebSocket. WS messages carry `"type":"status"` (every poll), `"type":"settings"` (includes `mode` and the `profiles` list) or `"type":"modeResult"`; the page sends `refreshSettings` or `setMode:<profile id>`. Web handlers never call Modbus: they set a flag that `loop()` picks up (`webTakeSettingsRequest()`, `webTakeProfileRequest()`). Settings are read once the controller first answers (retry every 30 s until it works) and on refresh.
 - `src/charge_profiles.h` — the Normal and Conservation profiles (equalize/boost/float/boost-reconnect voltages in 1/100 V and boost duration, for the 24 V battery; MT50 names EquilV/RaisV/FloCharg/RaisRcv/RaisDur). The page can only send `setMode:<id>`, never raw values.
 - `epeverApplyChargeProfile()` — the only code that writes to the controller. Re-reads `0x9000–0x900E`, replaces the 4 voltages, writes the whole block with function 0x10 (Epever expects the block written together), writes `0x906C`, reads back to verify. Refuses without writing if battery type ≠ User (0), if a current value is >15 % from the target (guards against a 12 V-scaled register set), or if Epever's voltage ordering rules would break (`checkVoltageOrder()`). The active mode shown on the page is derived from the controller's values (`epeverMatchProfile()`), not stored on the ESP32.
+- `src/history.{h,cpp}` — charging power (`0x3106`) of the last 24 h: 288 five-minute averages in RAM, lost on restart (deliberately not in flash). Failed polls leave gaps. Uses `esp_timer_get_time()` because `millis()` wraps after 49 days; a mutex guards it (loop writes, web task reads). Served at `/api/history` with ages, not timestamps: the ESP32 has no clock, so the page computes local times. The page fetches it on connect and every 60 s and draws an inline-SVG chart.
 - `src/dashboard.h` — the phone dashboard (tabs: Monitoring, Settings) as a raw-string HTML page in flash (no filesystem upload needed). Value-to-text maps for battery type, load mode etc. live in its JavaScript.
 - `include/secrets.h` (git-ignored) holds `AP_SSID` / `AP_PASSWORD`; copy from `include/secrets.example.h`. Without it the build falls back to the example defaults with a `#warning`.
-- Flash usage is ~90 % of the 1.25 MB app slot of `default.csv` (which keeps two slots for OTA). If it runs out: switch partitions (e.g. `huge_app.csv` drops OTA) rather than trimming features blindly.
+- Flash usage is ~91 % of the 1.25 MB app slot of `default.csv` (which keeps two slots for OTA). If it runs out: switch partitions (e.g. `huge_app.csv` drops OTA) rather than trimming features blindly.
 
 ```bash
 pio run                          # build
@@ -26,7 +27,7 @@ pio run -t upload -t monitor     # flash and monitor
 - `PIN_RGB_LED` is already defined as a macro by the board variant (GPIO48 on the DevKitC) — don't reuse that name; the S3-Zero LED is GPIO21 (`STATUS_LED_PIN`).
 - If upload fails because the port keeps re-enumerating, hold BOOT while resetting to enter download mode.
 - After flashing from WSL (usbipd), the RTS hard reset often lands the chip in download mode (`boot:0x23 DOWNLOAD` in the ROM log, LED stays dark) — press the RESET button to start the firmware. Serial tools that toggle DTR/RTS do the same, hence `monitor_dtr = 0` / `monitor_rts = 0` in `platformio.ini`.
-- Verified on hardware: firmware boots, AP + dashboard work (2026-11-28); Modbus with the real controller works on the soldered board: green LED, dashboard shows correct values (2026-12-02). Charge-mode switch tested by the user and works (reported 2026-12-02).
+- Verified on hardware: firmware boots, AP + dashboard work (2026-11-28); Modbus with the real controller works on the soldered board: green LED, dashboard shows correct values (2026-12-02). Charge-mode switch tested by the user and works (reported 2026-12-02). 24 h chart not yet tested on hardware.
 
 ## Goal
 

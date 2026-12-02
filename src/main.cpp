@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "epever.h"
+#include "history.h"
 #include "web.h"
 
 #if __has_include("secrets.h")
@@ -48,6 +49,7 @@ void loop() {
       Serial.printf("Modbus error 0x%02X\n", data.lastError);
       setLed(8, 0, 0);  // red: no answer
     }
+    historyUpdate(data.valid, data.chargePower);
     webPublish(data);
   }
 

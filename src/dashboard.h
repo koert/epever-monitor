@@ -10,9 +10,9 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Camper solar</title>
 <style>
-  :root { --bg:#f3f5f7; --card:#fff; --text:#1c2329; --muted:#6b7680; --line:#e3e7eb; --ok:#2e7d32; --warn:#c62828; --accent:#1565c0; }
+  :root { --bg:#f3f5f7; --card:#fff; --text:#1c2329; --muted:#6b7680; --line:#e3e7eb; --ok:#2e7d32; --warn:#c62828; --accent:#1565c0; --chart:#1565c0; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#12161a; --card:#1d2329; --text:#e6eaee; --muted:#8a96a1; --line:#2c343b; --ok:#66bb6a; --warn:#ef5350; --accent:#64b5f6; }
+    :root { --bg:#12161a; --card:#1d2329; --text:#e6eaee; --muted:#8a96a1; --line:#2c343b; --ok:#66bb6a; --warn:#ef5350; --accent:#64b5f6; --chart:#3987e5; }
   }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
@@ -55,6 +55,14 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
   #modeMsg { margin-top:8px; }
   #modeMsg.ok { color:var(--ok); }
   #modeMsg.err { color:var(--warn); }
+  #histCard { min-width:0; }
+  #chart { position:relative; height:180px; margin-top:8px; touch-action:pan-y; outline-offset:4px; }
+  #chart svg { display:block; width:100%; height:100%; overflow:visible; }
+  #chart text { font-size:11px; fill:var(--muted); font-variant-numeric:tabular-nums; }
+  #tip { position:absolute; top:0; display:none; pointer-events:none; white-space:nowrap; padding:5px 9px; border-radius:8px; background:var(--card); border:1px solid var(--line); box-shadow:0 2px 6px rgba(0,0,0,.15); font-size:.8rem; color:var(--muted); }
+  #tip b { color:var(--text); font-size:.95rem; }
+  details { margin-top:8px; }
+  summary { font-size:.8rem; color:var(--muted); cursor:pointer; }
 </style>
 </head>
 <body>
@@ -99,6 +107,13 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
     <div class="sub">Battery <span id="batT">–</span> °C</div>
     <div class="sub">Controller <span id="devT">–</span> °C</div>
   </div>
+
+  <div class="card wide" id="histCard">
+    <div class="row"><span class="label">Charge power, last 24 h</span><span class="note" id="histPeak"></span></div>
+    <div id="chart" tabindex="0" role="img" aria-label="Charge power in watts over the last 24 hours"><div id="tip"></div></div>
+    <div class="note" id="histNote">Loading…</div>
+    <details><summary>Hourly averages</summary><table id="histTable"></table></details>
+  </div>
 </main>
 
 <main id="settings" class="tab">
@@ -125,6 +140,7 @@ let ws;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === b.dataset.tab));
+  drawHistory();
 });
 
 // ---- live ----
@@ -156,6 +172,141 @@ function renderStatus(s) {
   $("loadV").textContent = fmt(s.load.v);
   $("loadA").textContent = fmt(s.load.a);
   $("devT").textContent = fmt(s.deviceTemp);
+}
+
+// ---- charge power, last 24 h ----
+let hist = null;     // [{t: ms, w: watts or null}], oldest first
+let histHover = -1;
+const SVG = "http://www.w3.org/2000/svg";
+const clock = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+async function loadHistory() {
+  try {
+    const r = await fetch("/api/history", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const h = await r.json();
+    const now = Date.now(), start = now - h.ageSec * 1000, step = h.bucketSec * 1000;
+    const n = h.watts.length;
+    hist = h.watts.map((w, i) => ({ t: start - (n - 1 - i) * step, w }));
+    hist.step = step;
+    histHover = -1;
+    drawHistory();
+    fillHistoryTable();
+  } catch (e) {
+    if (!hist) $("histNote").textContent = "Could not load the history.";
+  }
+}
+
+function el(name, attrs, parent) {
+  const e = document.createElementNS(SVG, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+}
+
+function drawHistory() {
+  const box = $("chart"), W = box.clientWidth, H = box.clientHeight;
+  if (!hist || !W) return;
+  box.querySelector("svg")?.remove();
+  $("tip").style.display = "none";
+
+  const pts = hist.filter(p => p.w !== null);
+  const peak = pts.reduce((a, p) => (!a || p.w > a.w ? p : a), null);
+  $("histPeak").textContent = peak ? `Peak ${peak.w} W at ${clock(peak.t)}` : "";
+  $("histNote").textContent = !pts.length ? "No data yet: recording starts when the controller answers."
+    : hist[0].w === null ? "5-minute averages. Recording restarts when the device restarts; gaps mean no data."
+    : "5-minute averages. Gaps mean no data.";
+
+  // clean y axis: at most 4 steps
+  const max = Math.max(10, peak ? peak.w : 0);
+  const mag = 10 ** Math.floor(Math.log10(max / 4));
+  const yStep = [1, 2, 5, 10].map(m => m * mag).find(s => max / s <= 4);
+  const top = Math.ceil(max / yStep) * yStep;
+
+  const L = 40, R = 8, T = 10, B = 22;
+  const t1 = Math.max(Date.now(), hist[hist.length - 1].t), t0 = t1 - 24 * 3600e3;
+  const x = t => L + (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0) * (W - L - R);
+  const y = w => H - B - w / top * (H - T - B);
+  const px = p => x(p.t + hist.step / 2);
+
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  box.prepend(svg);
+
+  for (let v = 0; v <= top + yStep / 2; v += yStep) {
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }, svg);
+    el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = v + (v + yStep > top + yStep / 2 ? " W" : "");
+  }
+  const d = new Date(t0);
+  d.setMinutes(0, 0, 0);
+  for (d.setHours(d.getHours() + 1); d.getTime() <= t1; d.setHours(d.getHours() + 1)) {
+    const tx = x(d.getTime());
+    if (d.getHours() % 6 === 0 && tx > L + 14 && tx < W - R - 14)
+      el("text", { x: tx, y: H - 4, "text-anchor": "middle" }, svg).textContent = clock(d.getTime());
+  }
+
+  // one path per run of data, so gaps stay gaps
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    const line = run.map(p => `${px(p).toFixed(1)} ${y(p.w).toFixed(1)}`).join("L");
+    const x0 = px(run[0]), x1 = px(run[run.length - 1]);
+    el("path", { d: `M${line}L${x1} ${y(0)}L${x0} ${y(0)}Z`, fill: "var(--chart)", "fill-opacity": .1 }, svg);
+    el("path", { d: `M${line}${run.length === 1 ? "h.1" : ""}`, fill: "none", stroke: "var(--chart)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    run = [];
+  };
+  for (const p of hist) p.w === null ? flush() : run.push(p);
+  flush();
+
+  const last = pts[pts.length - 1];
+  if (last) el("circle", { cx: px(last), cy: y(last.w), r: 4, fill: "var(--chart)", stroke: "var(--card)", "stroke-width": 2 }, svg);
+
+  if (histHover >= 0) {
+    const p = hist[histHover], cx = px(p);
+    el("line", { x1: cx, x2: cx, y1: T, y2: H - B, stroke: "var(--muted)" }, svg);
+    if (p.w !== null) el("circle", { cx, cy: y(p.w), r: 4, fill: "var(--chart)", stroke: "var(--card)", "stroke-width": 2 }, svg);
+    const tip = $("tip"), b = document.createElement("b");
+    b.textContent = p.w === null ? "No data" : p.w + " W";
+    tip.replaceChildren(b, " " + clock(p.t));
+    tip.style.display = "block";
+    tip.style.left = Math.min(Math.max(cx - tip.offsetWidth / 2, 0), W - tip.offsetWidth) + "px";
+  }
+  box.pick = clientX => {
+    const cx = clientX - box.getBoundingClientRect().left;
+    let best = 0;
+    hist.forEach((p, i) => { if (Math.abs(px(p) - cx) < Math.abs(px(hist[best]) - cx)) best = i; });
+    return best;
+  };
+}
+
+function hoverHistory(i) { histHover = i; drawHistory(); }
+$("chart").onpointermove = $("chart").onpointerdown = e => { if ($("chart").pick) hoverHistory($("chart").pick(e.clientX)); };
+$("chart").onpointerleave = $("chart").onblur = () => hoverHistory(-1);
+$("chart").onkeydown = e => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!step || !hist) return;
+  e.preventDefault();
+  hoverHistory(Math.min(Math.max((histHover < 0 ? hist.length : histHover) + step, 0), hist.length - 1));
+};
+window.addEventListener("resize", drawHistory);
+setInterval(loadHistory, 60000);
+
+function fillHistoryTable() {
+  const hours = new Map();
+  for (const p of hist) {
+    if (p.w === null) continue;
+    const d = new Date(p.t); d.setMinutes(0, 0, 0);
+    const h = hours.get(d.getTime()) || { sum: 0, n: 0 };
+    h.sum += p.w; h.n++;
+    hours.set(d.getTime(), h);
+  }
+  const table = $("histTable");
+  table.replaceChildren();
+  for (const [t, h] of [...hours].reverse()) {
+    const tr = table.insertRow();
+    tr.insertCell().textContent = clock(t);
+    tr.insertCell().textContent = Math.round(h.sum / h.n) + " W";
+  }
 }
 
 // ---- settings ----
@@ -297,7 +448,7 @@ $("refresh").onclick = () => {
 // ---- connection ----
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { $("conn").textContent = "live"; $("conn").classList.add("ok"); };
+  ws.onopen = () => { $("conn").textContent = "live"; $("conn").classList.add("ok"); loadHistory(); };
   ws.onmessage = e => {
     const msg = JSON.parse(e.data);
     if (msg.type === "settings") renderSettings(msg);

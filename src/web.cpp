@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <atomic>
 #include "dashboard.h"
+#include "history.h"
 
 // WebSocket /ws messages are JSON with a "type" field:
 //   server -> page: {"type":"status",...}   after every poll
@@ -149,6 +150,9 @@ void webBegin(const char *ssid, const char *password) {
   });
   server.on("/api/settings", HTTP_GET, [](AsyncWebServerRequest *req) {
     req->send(200, "application/json", lastSettingsJson);
+  });
+  server.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *req) {
+    req->send(200, "application/json", historyJson());
   });
   server.onNotFound([](AsyncWebServerRequest *req) { req->redirect("/"); });
 
