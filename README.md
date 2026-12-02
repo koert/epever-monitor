@@ -2,7 +2,7 @@
 
 ESP32 firmware that reads an Epever solar charge controller over RS-485 Modbus and shows the live values on your phone. The ESP32 runs its own WiFi access point, so no router or internet is needed in the van: connect to the WiFi network and open `http://192.168.4.1`.
 
-**Status:** monitoring works on the bench (access point and dashboard verified on hardware). Not yet tested with a real controller connected. Load control and charge settings are not implemented yet.
+**Status:** monitoring works with a real controller. The Settings tab shows the controller's parameters and can switch between Normal and Conservation charge modes; the mode switch has not been tested on hardware yet. The profiles in `src/charge_profiles.h` are for a 24 V battery. Load control is not implemented yet.
 
 ## What it shows
 
@@ -19,7 +19,7 @@ The on-board RGB LED shows the status: **blue** = booting, **green** = controlle
 
 - [Waveshare ESP32-S3-Zero](https://www.waveshare.com/wiki/ESP32-S3-Zero)
 - TTL-RS485 module with automatic direction control (pins VCC, TXD, RXD, GND and A+, B−)
-- 12 V → 5 V buck converter to power the ESP32 from the house battery
+- 24 V → 5 V buck converter (input rated for at least 32 V) to power the ESP32 from the house battery
 - RJ45 cable to the Epever COM port
 
 Supported controllers: Epever models with an RJ45 RS-485 COM port, such as Tracer AN/BN, Triron, XTRA and LS-B.
@@ -41,16 +41,17 @@ Supported controllers: Epever models with an RJ45 RS-485 COM port, such as Trace
 | ESP32-S3-Zero | TTL-RS485 module | Epever RJ45 |
 |---|---|---|
 | 3V3 | VCC | |
-| GPIO6 | TXD | |
-| GPIO5 | RXD | |
-| GND | GND | pins 7, 8 |
+| GPIO5 (TX) | TXD | |
+| GPIO6 (RX) | RXD | |
+| GND | GND (next to VCC) | |
+| | GND (next to A+/B−) | pins 7, 8 |
 | | B− | pins 3, 4 |
 | | A+ | pins 5, 6 |
 | 5V ← buck converter | | |
 
 - Power the module from the ESP32's 3V3 pin, not 5 V: the ESP32's pins can't take 5 V signals.
 - Don't power the ESP32 from the Epever's +5 V pins (1, 2): they supply too little current for WiFi.
-- If the LED stays red with everything connected, swap TXD and RXD, then swap A and B. Vendors label them inconsistently.
+- Wiring as tested with a JZK TTL-RS485 module, which labels TXD/RXD from the ESP32's side. Vendors are inconsistent: if the LED stays red with everything connected, swap TXD and RXD, then swap A and B.
 - Using a MAX3485 transceiver with a DE/RE pin instead? Connect DE/RE to GPIO7 with a 10 kΩ pull-down to GND, and set `PIN_RS485_DE = 7` in `src/main.cpp`.
 - Only one device can talk to the Epever at a time. Unplug the Epever USB cable or WiFi dongle.
 

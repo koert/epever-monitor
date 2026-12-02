@@ -47,6 +47,14 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
   .toolbar button { font:inherit; font-weight:600; padding:8px 14px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--accent); cursor:pointer; }
   .note { font-size:.8rem; color:var(--muted); }
   #setGroups { display:grid; gap:12px; }
+  .seg { display:flex; gap:4px; background:var(--bg); border-radius:10px; padding:4px; margin-top:10px; }
+  .seg button { flex:1; font:inherit; font-weight:600; padding:10px; border:0; border-radius:8px; background:transparent; color:var(--muted); cursor:pointer; }
+  .seg button.active { background:var(--accent); color:#fff; }
+  .seg button:disabled { cursor:default; opacity:.6; }
+  .seg button.active:disabled { opacity:1; }
+  #modeMsg { margin-top:8px; }
+  #modeMsg.ok { color:var(--ok); }
+  #modeMsg.err { color:var(--warn); }
 </style>
 </head>
 <body>
@@ -99,8 +107,13 @@ static const char DASHBOARD_HTML[] = R"HTML(<!doctype html>
     <button id="refresh">Refresh</button>
   </div>
   <div class="card alert" id="setAlert"></div>
+  <div class="card">
+    <div class="row"><span class="label">Charge mode</span><span class="note" id="modeNow">–</span></div>
+    <div class="seg" id="modeSeg"></div>
+    <div class="note" id="modeMsg"></div>
+  </div>
   <div id="setGroups"></div>
-  <div class="note">Read-only: values as stored in the charge controller.</div>
+  <div class="note">Values as stored in the charge controller. Only the charge mode switch changes them.</div>
 </main>
 
 <script>
@@ -185,8 +198,59 @@ const GROUPS = [
   ]],
 ];
 
+// ---- charge mode ----
+let modeBusy = false;
+function renderMode(s) {
+  const seg = $("modeSeg");
+  seg.replaceChildren();
+  const profiles = s.profiles || [];
+  const current = profiles.find(p => p.id === s.mode);
+  $("modeNow").textContent = !s.valid ? "–" : current ? current.name : "Custom values";
+  const userType = s.valid && s.batteryType === 0;
+  for (const p of profiles) {
+    const b = document.createElement("button");
+    b.textContent = p.name;
+    b.classList.toggle("active", p.id === s.mode);
+    b.disabled = modeBusy || !userType || p.id === s.mode;
+    b.onclick = () => switchMode(p);
+    seg.appendChild(b);
+  }
+  if (s.valid && !userType && !modeBusy) {
+    setModeMsg("Battery type must be \"User\" on the controller to switch modes.", "err");
+  }
+}
+
+function setModeMsg(text, cls) {
+  const m = $("modeMsg");
+  m.textContent = text;
+  m.className = "note " + (cls || "");
+}
+
+function switchMode(p) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  const lines = [
+    `Switch the charge controller to ${p.name} mode?`, "",
+    `Equalize: ${p.equalize.toFixed(2)} V`,
+    `Boost: ${p.boost.toFixed(2)} V`,
+    `Float: ${p.float.toFixed(2)} V`,
+    `Boost reconnect: ${p.boostReconnect.toFixed(2)} V`,
+    `Boost duration: ${p.boostDurationMin} min`,
+  ];
+  if (!confirm(lines.join("\n"))) return;
+  modeBusy = true;
+  ws.send("setMode:" + p.id);
+  document.querySelectorAll("#modeSeg button").forEach(b => b.disabled = true);
+  setModeMsg(`Switching to ${p.name}…`);
+}
+
+function renderModeResult(r) {
+  modeBusy = false;
+  setModeMsg(r.message, r.ok ? "ok" : "err");
+}
+
 let settingsReadAt = 0;
 function renderSettings(s) {
+  renderMode(s);
   const alert = $("setAlert");
   $("refresh").disabled = false;
   $("refresh").textContent = "Refresh";
@@ -237,6 +301,7 @@ function connect() {
   ws.onmessage = e => {
     const msg = JSON.parse(e.data);
     if (msg.type === "settings") renderSettings(msg);
+    else if (msg.type === "modeResult") renderModeResult(msg);
     else renderStatus(msg);
   };
   ws.onclose = () => {

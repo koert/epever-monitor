@@ -13,9 +13,9 @@
   <g fill="none" stroke-width="3">
     <!-- 3V3 -> module VCC -->
     <path d="M260 200 H480" stroke="#d32f2f"/>
-    <!-- RX: module TXD -> GPIO6 -->
+    <!-- RX: module RXD -> GPIO6 -->
     <path d="M480 250 H262" stroke="#e65100" marker-end="url(#arr)"/>
-    <!-- TX: GPIO5 -> module RXD -->
+    <!-- TX: GPIO5 -> module TXD -->
     <path d="M260 300 H478" stroke="#e65100" marker-end="url(#arr)"/>
     <!-- B -->
     <path d="M660 250 H870" stroke="#1976d2"/>
@@ -23,12 +23,12 @@
     <path d="M660 300 H870" stroke="#2e7d32"/>
     <!-- GND: module (TTL side) -->
     <path d="M480 350 H450 V600" stroke="#222"/>
-    <!-- GND: RJ45 7/8 -->
-    <path d="M870 350 H800 V600" stroke="#222"/>
+    <!-- GND: RJ45 7/8 -> module RS-485-side GND -->
+    <path d="M870 350 H660" stroke="#222"/>
     <!-- GND: ESP32 -->
     <path d="M260 490 H280 V600" stroke="#222"/>
     <!-- GND bus -->
-    <path d="M280 600 H800" stroke="#222"/>
+    <path d="M280 600 H450" stroke="#222"/>
     <!-- GND: buck -> module GND line, battery minus -> bus -->
     <path d="M420 455 H450 M390 560 V600" stroke="#222"/>
     <!-- 5V: buck -> ESP32 -->
@@ -49,8 +49,8 @@
     <text x="680" y="242" fill="#1976d2">B (−)</text>
     <text x="680" y="292" fill="#2e7d32">A (+)</text>
     <text x="264" y="437" fill="#d32f2f">5 V</text>
-    <text x="294" y="494" fill="#d32f2f">12 V</text>
-    <text x="560" y="620" fill="#222">GND (common)</text>
+    <text x="294" y="494" fill="#d32f2f">24 V</text>
+    <text x="300" y="620" fill="#222">GND (common)</text>
   </g>
 
   <!-- ============ ESP32 ============ -->
@@ -70,13 +70,14 @@
   <text x="570" y="164" text-anchor="middle" font-size="12" fill="#555">(auto-direction)</text>
   <g font-size="13" fill="#fff">
     <text x="490" y="205">VCC</text>
-    <text x="490" y="255">TXD</text>
-    <text x="490" y="305">RXD</text>
+    <text x="490" y="255">RXD</text>
+    <text x="490" y="305">TXD</text>
     <text x="490" y="355">GND</text>
   </g>
   <g font-size="13" fill="#fff" text-anchor="end">
     <text x="650" y="255">B−</text>
     <text x="650" y="305">A+</text>
+    <text x="650" y="355">GND</text>
   </g>
   <text x="570" y="372" text-anchor="middle" font-size="10" fill="#b2dfdb">TTL side · RS-485 side</text>
 
@@ -94,15 +95,15 @@
   <!-- ============ Power ============ -->
   <rect x="300" y="420" width="120" height="50" rx="6" fill="#fff3e0" stroke="#e65100" stroke-width="2"/>
   <text x="360" y="442" text-anchor="middle" font-size="14" font-weight="bold" fill="#222">Buck converter</text>
-  <text x="360" y="460" text-anchor="middle" font-size="12" fill="#333">12 V → 5 V</text>
+  <text x="360" y="460" text-anchor="middle" font-size="12" fill="#333">24 V → 5 V</text>
   <rect x="300" y="510" width="120" height="50" rx="6" fill="#ffebee" stroke="#d32f2f" stroke-width="2"/>
   <text x="360" y="532" text-anchor="middle" font-size="14" font-weight="bold" fill="#222">House battery</text>
-  <text x="360" y="550" text-anchor="middle" font-size="12" fill="#333">12 V (fused)</text>
+  <text x="360" y="550" text-anchor="middle" font-size="12" fill="#333">24 V (fused)</text>
 
   <!-- notes -->
   <g font-size="14" fill="#333">
-    <text x="60" y="655">• Power the module from 3V3, not 5 V: its TXD then drives 3.3 V levels — ESP32 GPIOs are not 5 V tolerant.</text>
-    <text x="60" y="678">• TXD/RXD are named from the module's side (module TXD → ESP32 RX). No response? Swap TXD/RXD, then swap A/B.</text>
+    <text x="60" y="655">• Power the module from 3V3, not 5 V: its output then drives 3.3 V levels — ESP32 GPIOs are not 5 V tolerant.</text>
+    <text x="60" y="678">• TXD/RXD on this module are named from the ESP32's side (TXD ← GPIO5, RXD → GPIO6). Other modules: swap TXD/RXD, then A/B.</text>
     <text x="60" y="701">• Epever +5 V (pins 1, 2) left unconnected. Many modules have a 120 Ω termination on board — fine for short cables.</text>
   </g>
 </svg>

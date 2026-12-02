@@ -15,5 +15,11 @@ void webPublishSettings(const EpeverSettings &settings);
 // only in loop(), so the web handlers just raise this flag.
 bool webTakeSettingsRequest();
 
+// Index into CHARGE_PROFILES a page asked to switch to (once), or -1.
+int webTakeProfileRequest();
+
+// Tells all pages the outcome of a profile switch.
+void webPublishModeResult(bool ok, const String &message);
+
 // Housekeeping (drops stale WebSocket clients). Call regularly from loop().
 void webLoop();

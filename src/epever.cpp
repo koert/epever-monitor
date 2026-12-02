@@ -124,6 +124,140 @@ bool epeverReadSettings(EpeverSettings &s) {
   return true;
 }
 
+namespace {
+
+// Indices into the 0x9000..0x900E block
+enum : uint8_t {
+  R_BATTERY_TYPE = 0, R_CAPACITY, R_TEMP_COMP, R_OVER_VOLT_DISC, R_CHARGING_LIMIT,
+  R_OVER_VOLT_RECON, R_EQUALIZE, R_BOOST, R_FLOAT, R_BOOST_RECON, R_LOW_VOLT_RECON,
+  R_UNDER_VOLT_WARN_RECON, R_UNDER_VOLT_WARN, R_LOW_VOLT_DISC, R_DISCHARGING_LIMIT,
+  R_BLOCK_LEN
+};
+constexpr uint16_t REG_BOOST_DURATION = 0x906C;
+
+String hexError(uint8_t r) {
+  char buf[8];
+  snprintf(buf, sizeof(buf), "0x%02X", r);
+  return buf;
+}
+
+// Epever's rules for user-defined voltage parameters (Tracer manual).
+bool checkVoltageOrder(const uint16_t *r, String &why) {
+  struct Rule { uint8_t a; bool strict; uint8_t b; const char *text; };
+  static const Rule rules[] = {
+    {R_OVER_VOLT_DISC, true,  R_CHARGING_LIMIT,  "over-voltage disconnect > charging limit"},
+    {R_CHARGING_LIMIT, false, R_EQUALIZE,        "charging limit >= equalize"},
+    {R_EQUALIZE,       false, R_BOOST,           "equalize >= boost"},
+    {R_BOOST,          false, R_FLOAT,           "boost >= float"},
+    {R_FLOAT,          true,  R_BOOST_RECON,     "float > boost reconnect"},
+    {R_OVER_VOLT_DISC, true,  R_OVER_VOLT_RECON, "over-voltage disconnect > over-voltage reconnect"},
+    {R_BOOST_RECON,    true,  R_LOW_VOLT_RECON,  "boost reconnect > low-voltage reconnect"},
+    {R_LOW_VOLT_RECON, true,  R_LOW_VOLT_DISC,   "low-voltage reconnect > low-voltage disconnect"},
+    {R_LOW_VOLT_DISC,  false, R_DISCHARGING_LIMIT, "low-voltage disconnect >= discharging limit"},
+    {R_UNDER_VOLT_WARN_RECON, true, R_UNDER_VOLT_WARN, "under-voltage warning reconnect > under-voltage warning"},
+    {R_UNDER_VOLT_WARN, false, R_DISCHARGING_LIMIT, "under-voltage warning >= discharging limit"},
+  };
+  for (const Rule &rule : rules) {
+    bool ok = rule.strict ? r[rule.a] > r[rule.b] : r[rule.a] >= r[rule.b];
+    if (!ok) {
+      why = String("rule broken: ") + rule.text;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool readBlock(uint16_t *r, uint8_t &err) {
+  err = node.readHoldingRegisters(0x9000, R_BLOCK_LEN);
+  if (err != node.ku8MBSuccess) return false;
+  for (uint8_t i = 0; i < R_BLOCK_LEN; i++) r[i] = node.getResponseBuffer(i);
+  return true;
+}
+
+}  // namespace
+
+bool epeverApplyChargeProfile(const ChargeProfile &p, String &msg) {
+  uint16_t r[R_BLOCK_LEN];
+  uint8_t err;
+
+  if (!readBlock(r, err)) {
+    msg = "Could not read current settings (Modbus error " + hexError(err) + "). Nothing changed.";
+    return false;
+  }
+  if (r[R_BATTERY_TYPE] != 0) {
+    msg = "Battery type on the controller is not \"User\", so it ignores custom voltages. "
+          "Set the battery type to User first. Nothing changed.";
+    return false;
+  }
+
+  const uint16_t target[4] = {p.equalize, p.boost, p.floatV, p.boostReconnect};
+  for (uint8_t k = 0; k < 4; k++) {
+    uint16_t cur = r[R_EQUALIZE + k];
+    // Guard against a controller storing voltages on another scale (e.g. 12 V
+    // values on a 24 V system): the profile must be close to what's there now.
+    if (abs(static_cast<int>(cur) - static_cast<int>(target[k])) * 100 > target[k] * 15) {
+      msg = "Current controller voltages differ more than 15% from the profile "
+            "(possibly a different voltage scale). Nothing changed.";
+      return false;
+    }
+    r[R_EQUALIZE + k] = target[k];
+  }
+
+  String why;
+  if (!checkVoltageOrder(r, why)) {
+    msg = "Profile rejected, " + why + ". Nothing changed.";
+    return false;
+  }
+
+  for (uint8_t i = 0; i < R_BLOCK_LEN; i++) node.setTransmitBuffer(i, r[i]);
+  err = node.writeMultipleRegisters(0x9000, R_BLOCK_LEN);
+  if (err != node.ku8MBSuccess) {
+    msg = "Controller rejected the voltage write (Modbus error " + hexError(err) + ").";
+    return false;
+  }
+
+  node.setTransmitBuffer(0, p.boostDurationMin);
+  err = node.writeMultipleRegisters(REG_BOOST_DURATION, 1);
+  if (err != node.ku8MBSuccess) {
+    msg = "Voltages written, but the boost duration write failed (Modbus error " + hexError(err) + ").";
+    return false;
+  }
+
+  // Verify: the controller stores to EEPROM, give it a moment.
+  delay(100);
+  uint16_t check[R_BLOCK_LEN];
+  if (!readBlock(check, err)) {
+    msg = "Written, but read-back failed (Modbus error " + hexError(err) + "). Refresh to check.";
+    return false;
+  }
+  if (memcmp(check, r, sizeof(r)) != 0) {
+    msg = "Written, but the controller reports different values. Refresh to check.";
+    return false;
+  }
+  err = node.readHoldingRegisters(REG_BOOST_DURATION, 1);
+  if (err != node.ku8MBSuccess || node.getResponseBuffer(0) != p.boostDurationMin) {
+    msg = "Voltages verified, but the boost duration did not read back correctly.";
+    return false;
+  }
+
+  msg = String("Switched to ") + p.name + " mode.";
+  return true;
+}
+
+int epeverMatchProfile(const EpeverSettings &s) {
+  if (!s.valid) return -1;
+  auto cv = [](float v) { return static_cast<uint16_t>(lroundf(v * 100)); };
+  for (size_t i = 0; i < CHARGE_PROFILE_COUNT; i++) {
+    const ChargeProfile &p = CHARGE_PROFILES[i];
+    if (cv(s.equalizeVoltage) == p.equalize && cv(s.boostVoltage) == p.boost &&
+        cv(s.floatVoltage) == p.floatV && cv(s.boostReconnect) == p.boostReconnect &&
+        s.boostDurationMin == p.boostDurationMin) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
 const char *epeverChargingState(uint16_t s) {
   switch ((s >> 2) & 0x3) {
     case 0: return "Not charging";

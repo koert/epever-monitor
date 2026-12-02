@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "charge_profiles.h"
 
 struct EpeverData {
   bool valid = false;         // last poll succeeded completely
@@ -39,6 +40,17 @@ struct EpeverSettings {
 
 // Reads the control parameters. Returns false if the core block failed.
 bool epeverReadSettings(EpeverSettings &out);
+
+// Writes a charge profile to the controller: re-reads 0x9000..0x900E, replaces
+// equalize/boost/float/boost-reconnect, checks Epever's ordering rules, writes
+// the whole block, writes the boost duration, then reads back to verify.
+// Refuses (without writing) if the battery type isn't "User" or the current
+// values are far from the profile (e.g. a controller using a 12 V scale).
+// `message` explains the outcome either way.
+bool epeverApplyChargeProfile(const ChargeProfile &profile, String &message);
+
+// Index into CHARGE_PROFILES whose values the settings match, or -1.
+int epeverMatchProfile(const EpeverSettings &settings);
 
 // dePin: GPIO driving the transceiver's DE + /RE (HIGH = transmit), or -1 for an
 // auto-direction module.

@@ -9,7 +9,9 @@
 // WebSocket /ws messages are JSON with a "type" field:
 //   server -> page: {"type":"status",...}   after every poll
 //                   {"type":"settings",...} after every settings read
+//                   {"type":"modeResult","ok":..,"message":".."} after a profile switch
 //   page -> server: "refreshSettings"       asks loop() to re-read settings
+//                   "setMode:<profile id>"  asks loop() to write a charge profile
 namespace {
 
 AsyncWebServer server(80);
@@ -17,6 +19,7 @@ AsyncWebSocket ws("/ws");
 String lastStatusJson = "{\"type\":\"status\",\"valid\":false}";
 String lastSettingsJson = "{\"type\":\"settings\",\"valid\":false}";
 std::atomic<bool> settingsRequested{false};
+std::atomic<int> profileRequested{-1};
 
 String statusJson(const EpeverData &d) {
   JsonDocument doc;
@@ -84,6 +87,20 @@ String settingsJson(const EpeverSettings &s) {
     putOptional(doc, "equalizeDurationMin", s.equalizeDurationMin);
     putOptional(doc, "boostDurationMin", s.boostDurationMin);
     putOptional(doc, "batteryManagementMode", s.batteryManagementMode);
+    int match = epeverMatchProfile(s);
+    if (match >= 0) doc["mode"] = CHARGE_PROFILES[match].id;
+    else doc["mode"] = nullptr;
+  }
+  JsonArray profiles = doc["profiles"].to<JsonArray>();
+  for (const ChargeProfile &p : CHARGE_PROFILES) {
+    JsonObject o = profiles.add<JsonObject>();
+    o["id"] = p.id;
+    o["name"] = p.name;
+    o["equalize"] = p.equalize / 100.0;
+    o["boost"] = p.boost / 100.0;
+    o["float"] = p.floatV / 100.0;
+    o["boostReconnect"] = p.boostReconnect / 100.0;
+    o["boostDurationMin"] = p.boostDurationMin;
   }
   String out;
   serializeJson(doc, out);
@@ -98,10 +115,15 @@ void onWsEvent(AsyncWebSocket *, AsyncWebSocketClient *client, AwsEventType type
     client->text(lastSettingsJson);
   } else if (type == WS_EVT_DATA) {
     auto *info = static_cast<AwsFrameInfo *>(arg);
-    static const char kRefresh[] = "refreshSettings";
-    if (info->final && info->index == 0 && info->opcode == WS_TEXT &&
-        len == sizeof(kRefresh) - 1 && memcmp(payload, kRefresh, len) == 0) {
+    if (!info->final || info->index != 0 || info->opcode != WS_TEXT || len > 64) return;
+    String cmd(reinterpret_cast<const char *>(payload), len);
+    if (cmd == "refreshSettings") {
       settingsRequested = true;
+    } else if (cmd.startsWith("setMode:")) {
+      String id = cmd.substring(8);
+      for (size_t i = 0; i < CHARGE_PROFILE_COUNT; i++) {
+        if (id == CHARGE_PROFILES[i].id) profileRequested = static_cast<int>(i);
+      }
     }
   }
 }
@@ -145,6 +167,20 @@ void webPublishSettings(const EpeverSettings &settings) {
 
 bool webTakeSettingsRequest() {
   return settingsRequested.exchange(false);
+}
+
+int webTakeProfileRequest() {
+  return profileRequested.exchange(-1);
+}
+
+void webPublishModeResult(bool ok, const String &message) {
+  JsonDocument doc;
+  doc["type"] = "modeResult";
+  doc["ok"] = ok;
+  doc["message"] = message;
+  String out;
+  serializeJson(doc, out);
+  ws.textAll(out);
 }
 
 void webLoop() {
