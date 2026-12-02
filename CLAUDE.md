@@ -26,7 +26,7 @@ pio run -t upload -t monitor     # flash and monitor
 - `PIN_RGB_LED` is already defined as a macro by the board variant (GPIO48 on the DevKitC) — don't reuse that name; the S3-Zero LED is GPIO21 (`STATUS_LED_PIN`).
 - If upload fails because the port keeps re-enumerating, hold BOOT while resetting to enter download mode.
 - After flashing from WSL (usbipd), the RTS hard reset often lands the chip in download mode (`boot:0x23 DOWNLOAD` in the ROM log, LED stays dark) — press the RESET button to start the firmware. Serial tools that toggle DTR/RTS do the same, hence `monitor_dtr = 0` / `monitor_rts = 0` in `platformio.ini`.
-- Verified on hardware: firmware boots, AP + dashboard work (2026-11-28); Modbus with the real controller works on the soldered board: green LED, dashboard shows correct values (2026-12-02). Charge-mode switch not yet confirmed on hardware.
+- Verified on hardware: firmware boots, AP + dashboard work (2026-11-28); Modbus with the real controller works on the soldered board: green LED, dashboard shows correct values (2026-12-02). Charge-mode switch tested by the user and works (reported 2026-12-02).
 
 ## Goal
 

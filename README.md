@@ -2,7 +2,7 @@
 
 ESP32 firmware that reads an Epever solar charge controller over RS-485 Modbus and shows the live values on your phone. The ESP32 runs its own WiFi access point, so no router or internet is needed in the van: connect to the WiFi network and open `http://192.168.4.1`.
 
-**Status:** monitoring works with a real controller. The Settings tab shows the controller's parameters and can switch between Normal and Conservation charge modes; the mode switch has not been tested on hardware yet. The profiles in `src/charge_profiles.h` are for a 24 V battery. Load control is not implemented yet.
+**Status:** monitoring and the charge mode switch work with a real controller. Load control is not implemented yet.
 
 ## What it shows
 
@@ -14,6 +14,20 @@ ESP32 firmware that reads an Epever solar charge controller over RS-485 Modbus a
 Values update every 2 seconds over a WebSocket. The same data is available as JSON at `/api/status`.
 
 The on-board RGB LED shows the status: **blue** = booting, **green** = controller answering, **red** = no answer from the controller.
+
+## Charge modes
+
+The **Settings** tab shows the controller's parameters and can switch between two charge modes. Switching writes these values to the controller:
+
+| Parameter (MT50 name) | Normal | Conservation |
+|---|---|---|
+| Equalize (EquilV) | 27.60 V | 26.50 V |
+| Boost (RaisV) | 27.60 V | 26.50 V |
+| Float (FloCharg) | 26.80 V | 26.40 V |
+| Boost reconnect (RaisRcv) | 26.40 V | 26.30 V |
+| Boost duration (RaisDur) | 60 min | 10 min |
+
+**These values are for one specific 24 V battery.** Wrong charge voltages can damage a battery: set your own in `src/charge_profiles.h` before using the switch. The controller's battery type must be **User**. The firmware checks the values before writing and reads them back afterwards.
 
 ## Hardware
 
@@ -90,7 +104,8 @@ Your phone may warn that the network has no internet. Choose to stay connected.
 | Path | Contents |
 |---|---|
 | `src/main.cpp` | Pin settings and the poll loop |
-| `src/epever.cpp` | Modbus register reading |
+| `src/epever.cpp` | Modbus register reading, writing charge modes |
+| `src/charge_profiles.h` | Values for the Normal and Conservation charge modes |
 | `src/web.cpp` | WiFi access point, web server, WebSocket |
 | `src/dashboard.h` | The dashboard page |
 | `include/secrets.example.h` | WiFi credentials template |
