@@ -4,6 +4,7 @@
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
 #include <atomic>
+#include <mutex>
 #include "dashboard.h"
 #include "history.h"
 
@@ -17,10 +18,35 @@ namespace {
 
 AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
-String lastStatusJson = "{\"type\":\"status\",\"valid\":false}";
-String lastSettingsJson = "{\"type\":\"settings\",\"valid\":false}";
+// Latest readings, written by loop() and read by the web server task. Only
+// copied under the lock; JSON is built from the copy, so "ageMs" is computed
+// at request time and shows when loop() has stopped publishing.
+std::mutex dataLock;
+EpeverData lastData;
+EpeverSettings lastSettings;
 std::atomic<bool> settingsRequested{false};
 std::atomic<int> profileRequested{-1};
+
+String statusJson(const EpeverData &d);
+String settingsJson(const EpeverSettings &s);
+
+String currentStatusJson() {
+  EpeverData d;
+  {
+    std::lock_guard<std::mutex> guard(dataLock);
+    d = lastData;
+  }
+  return statusJson(d);
+}
+
+String currentSettingsJson() {
+  EpeverSettings st;
+  {
+    std::lock_guard<std::mutex> guard(dataLock);
+    st = lastSettings;
+  }
+  return settingsJson(st);
+}
 
 String statusJson(const EpeverData &d) {
   JsonDocument doc;
@@ -112,8 +138,8 @@ void onWsEvent(AsyncWebSocket *, AsyncWebSocketClient *client, AwsEventType type
                void *arg, uint8_t *payload, size_t len) {
   if (type == WS_EVT_CONNECT) {
     // show data immediately
-    client->text(lastStatusJson);
-    client->text(lastSettingsJson);
+    client->text(currentStatusJson());
+    client->text(currentSettingsJson());
   } else if (type == WS_EVT_DATA) {
     auto *info = static_cast<AwsFrameInfo *>(arg);
     if (!info->final || info->index != 0 || info->opcode != WS_TEXT || len > 64) return;
@@ -127,6 +153,13 @@ void onWsEvent(AsyncWebSocket *, AsyncWebSocketClient *client, AwsEventType type
       }
     }
   }
+}
+
+// JSON reply that clients and proxies must not cache.
+void sendJson(AsyncWebServerRequest *req, const String &json) {
+  AsyncWebServerResponse *res = req->beginResponse(200, "application/json", json);
+  res->addHeader("Cache-Control", "no-store");
+  req->send(res);
 }
 
 }  // namespace
@@ -146,13 +179,13 @@ void webBegin(const char *ssid, const char *password) {
     req->send(200, "text/html", DASHBOARD_HTML);
   });
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *req) {
-    req->send(200, "application/json", lastStatusJson);
+    sendJson(req, currentStatusJson());
   });
   server.on("/api/settings", HTTP_GET, [](AsyncWebServerRequest *req) {
-    req->send(200, "application/json", lastSettingsJson);
+    sendJson(req, currentSettingsJson());
   });
   server.on("/api/history", HTTP_GET, [](AsyncWebServerRequest *req) {
-    req->send(200, "application/json", historyJson());
+    sendJson(req, historyJson());
   });
   server.onNotFound([](AsyncWebServerRequest *req) { req->redirect("/"); });
 
@@ -160,13 +193,19 @@ void webBegin(const char *ssid, const char *password) {
 }
 
 void webPublish(const EpeverData &data) {
-  lastStatusJson = statusJson(data);
-  ws.textAll(lastStatusJson);
+  {
+    std::lock_guard<std::mutex> guard(dataLock);
+    lastData = data;
+  }
+  ws.textAll(statusJson(data));
 }
 
 void webPublishSettings(const EpeverSettings &settings) {
-  lastSettingsJson = settingsJson(settings);
-  ws.textAll(lastSettingsJson);
+  {
+    std::lock_guard<std::mutex> guard(dataLock);
+    lastSettings = settings;
+  }
+  ws.textAll(settingsJson(settings));
 }
 
 bool webTakeSettingsRequest() {
